@@ -1,0 +1,6 @@
+Implemented AUHAL playback in [AudioOut.swift](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/AudioOut.swift) (984 lines). It converts capture PCM to stereo float, schedules playback against presented video, corrects clock drift, and reports latency, underruns, and dropped frames. The optional BlackHole tee reads the same ring independently. If BlackHole is already the selected output, one unit handles the route to avoid duplicate playback. No frozen contract changes were needed.
+
+- `Player/check.sh Sources/AudioOut.swift` → `typecheck OK: Sources/AudioOut.swift`
+- The [scratch driver](/Users/parthsingh/Developer/ps5-framegen/Player/scratch-sol-audio/main.swift) → `AudioOut.selftest() = true`. It covered trim and delay math, PCM conversion, ring wraparound, resampling, catch-up drops, and recovery after a timestamp discontinuity.
+
+The runtime probe returned `system default output unavailable`. Live playback, route changes, BlackHole delivery, and acoustic sync remain unverified.

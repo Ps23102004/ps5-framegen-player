@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.parth.ps5player</string>
+    <key>CFBundleName</key><string>PS5Player</string>
+    <key>CFBundleDisplayName</key><string>PS5 Player</string>
+    <key>CFBundleExecutable</key><string>PS5Player</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>27.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSCameraUsageDescription</key><string>Read video from the Elgato capture card.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Read game audio from the Elgato capture card.</string>
+</dict>
+</plist>

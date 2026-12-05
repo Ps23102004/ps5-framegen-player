@@ -1,0 +1,2470 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /Users/parthsingh/Developer/ps5-framegen
+model: gpt-6.2-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a2264f-e09f-7be1-a73f-b9844ad395d2
+--------
+user
+You are GPT 6.2 Astra, reviewer. Do plan/tasks/R-astra-2.md.
+warning: Codex could not update marketplace `citrolabs`: git ls-remote marketplace source failed with status exit status: 128: remote: Repository not found.
+fatal: repository 'https://github.com/citrolabs/safari-browser-use.git/' not found
+warning: Exceeded skills context budget. All skill descriptions were removed and 54 additional skills were not included in the model-visible skills list.
+hook: SessionStart
+hook: SessionStart Completed
+codex
+I’ll read the review assignment and the project’s routing guidance first, then check its claims against the available evidence.
+exec
+/bin/zsh -lc 'cat ~/.agents/CAPABILITIES/INDEX.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat plan/tasks/R-astra-2.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "cat '/Users/parthsingh/Documents/Omi/AI-Brain-Vault/06 - AI Setup/Engineering-Brain/ROUTING-CONSTITUTION.md'" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "rg -n -i 'ps5-framegen|smooth60' /Users/parthsingh/.codex/memories/MEMORY.md" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# Capability Index: read this BEFORE planning
+
+> **Consolidated 2026-11-11.** Hub skills were folded into 10 category routers. `skill:ROUTER→NAME` means: load the `ROUTER` skill, then read `~/.agents/skills/ROUTER/references/NAME/SKILL.md`. Archived skills live in `~/.agents/skills/_archive/` (restore = move back + `skills-sync`). Map: `~/.agents/skills/_consolidation-map.json`.
+> Also 2026-11-11: claude-mem fully removed (plugin, cache, CLI, ~/.claude-mem). explanatory-output-style disabled. Installed: Rectangle, Maccy (casks), trufflehog 3.99.8 (`trufflehog git file://. --results=verified` checks which leaked keys are live). earshot cloned from the original `Leonxlnx/earshot` (not the `dftcodedev` fork) at `~/Developer/earshot`, installed (`earshot` CLI 0.4.1 + `mcp:earshot` in Claude, user scope). tdd-guard 1.7.0 CLI installed (pinned). Enable per project with `cd <project> && tdd-guard-enable` (writes hooks to .claude/settings.local.json using the pinned binary; the official plugin runs `npx tdd-guard@latest`, so it is NOT used). Then set up the test reporter for that framework. Guard is ON by default once hooked and costs an extra Sonnet call per edit; `tdd-guard off` in a prompt disables it. TimesFM 3.0.2 (zero-shot time-series forecasting, torch 2.15, Apple MPS on): `~/ai-tools/timesfm/.venv/bin/python` (classes `TimesFM3Forecaster`, `TimesFM_2p5_200M_torch`; weights download from Hugging Face on first use).
+> Model/effort policy (Anthropic guidance + Parth's rules): `CAPABILITIES/model-effort-policy.md` is the single source. Enforced by effort-optimizer (judge prompt), model-router (subagent tiers) and the Laya server rules. Check Laya against it: `python3 ~/Developer/ai-tools/laya-decision-engine/policy/check.py [heldout.jsonl]` (use `"stateless":true` in /route requests for repeatable results). Laya server runs under launchd (`com.parth.route-brain`) behind the wake-proxy on :8789; restart by killing the pid from `curl :8789/`. Retraining Laya needs the SSD training data (not mounted); CDA is blocked on its missing question schema.
+> 2026-11-11 decisions: kept Deep-Live-Cam, Agent Reach, API Anything, site-replica pack (use only on your own accounts and content; Agent Reach and API Anything carry platform-terms/ban risk). Semantic cache: OmniRoute (MIT) already has one (`semanticCacheEnabled=true`, TTL 30 min, 100 entries) but it is exact-match at temperature 0, so it shows 0 hits / 61 misses; nothing built. Ownership (no overlaps): effort = `effort-optimizer@local-mods` (merged: pack's switcher + Haiku judge + route-brain risk floor/frustration bump + free skip for acks); subagent model = `model-router@token-saving-mods`; other models = route-brain `worker` tool only; cache = `cache-clock` (cache-tax removed); big reads = `input-router`; screenshots = `efficient-browser-use`; long chats = `handoff` mod (auto) + `agent-handoff` skill (manual multi-model checkpoint); web = wigolo first, `research-router` compresses WebSearch results and runs /research-router briefs. Laya server (:8789) no longer auto-starts; only `deep route`/laya-router use it.
+
+For every AI agent on this Mac (Claude Code, Codex, Prime Agent, domni, Hermes, agy). Goal: know what exists, what to pick, what is broken, so the plan uses the best tool the first time.
+
+Folder: `~/.agents/CAPABILITIES/` (symlink to this directory). Machine-readable list of everything installed: `_inventory.json` (regenerate: `capabilities-inventory`).
+
+## How to use
+1. Classify the task, open the ONE matching file below (two at most). Do not load all of them.
+2. Use its "Pick the tool" table: first match wins. Typed names (skill:, mcp:, cli: prefixes) are exact.
+3. Check "Do not use / known broken" before relying on a tool.
+4. Policy, risk, model choice live in [[ROUTING-CONSTITUTION]], [[TOOL-ROUTING]], [[MODEL-ROUTING]]. Kind-of-tool rule (skill vs MCP vs plugin): [[SKILL-PLUGIN-MCP-MAP]].
+
+## Domain files
+| Task | File |
+|---|---|
+| Which harness / model gateway / launcher | [[HARNESSES]] |
+| Remember, recall, vault, project context | [[memory-and-recall]] |
+| Web search, fetch, library docs, read a GitHub repo | [[web-research-and-repos]], [[github-as-filesystem]] |
+| Drive or test a browser | [[browser-automation]] |
+| Understand / navigate / refactor code | [[code-intelligence]] |
+| Plan, implement, review, commit | [[coding-workflow-and-review]] |
+| Tests, QA, performance | [[testing-and-qa]] |
+| Security (own code, third-party skills, pentest) | [[security]] |
+| UI / UX / visual design | [[design-ui]] |
+| Video, motion graphics, films, animation | [[motion-video-and-film]] |
+| TTS, STT, voice clone, audio QA | [[voice-audio]] |
+| PDF/Office/Docs/Sheets/Slides, diagrams | [[documents-and-office]] |
+| Deploy, Vercel, Supabase, Docker, launchd | [[deploy-and-infra]] |
+| iOS, Android, Fire TV, Expo | [[mobile-and-devices]] |
+| Build with LLMs, pick models, local models, decision models | [[ai-engineering-and-models]], [[local-model-routing]] |
+| Improve agents over time (Google Harness2) | [[harness2-guide]] |
+| Reverse engineering | [[reverse-engineering]] |
+| Operate GUI apps / computer use | [[computer-use-agent]] |
+| Writing, social, research | [[writing-social-and-research]] |
+| Windows games on Mac | [[gaming]] |
+
+- Lookup of EVERYTHING (every skill, pack, plugin skill, MCP per harness, CLI, live models): [[ARSENAL]]. Grep it; do not load it whole.
+- Universal skill `capabilities` (in every harness) tells any agent to start here.
+
+## Rules that hold everywhere
+- Skills live once in `~/.agents/skills`; `skills-sync` mirrors them into every harness. Opt-in packs: `skills-sync --packs`, enable with `skills-sync --enable <pack>` (amazon-devices, mobile-expo, google-workspace-cli, instagram, site-replica, science).
+- Claude plugin skills (`plugin:skill`) and claude.ai connectors exist only in Claude Code. Other harnesses use the hub skill or MCP named in the same table.
+- One default per job. If two tools overlap, the file names the default and the exact case where the other wins.
+- The external SSD `/Volumes/Project Dev` is often unmounted: voice venvs, `oss-stack`, `ai-route`, `agent-design-kit` are dead until it is mounted.
+- Never print secrets. Dynamic security testing needs explicit authorization.
+- Weekly `ai-upgrade` keeps CLIs current, prunes caches, re-syncs skills and rewrites `_inventory.json`.
+
+ succeeded in 0ms:
+# Review round 2 (GPT 6.2 Astra): Pipeline.swift + Presenter/Video fixes + replay evidence
+Read plan/player-spec.md (§1-§3, §7), plan/tasks/COMMON.md (lease rule), your round-1 review plan/review-astra-video-presenter.md, and Fable's plan/review-fable-motion-audio-capture.md.
+Changes since round 1: Sol fixed your #2 #3 #5 #6 in Presenter/Video (retry on nil drawable, expiry of predicted pictures at due + 1 refresh, format-change reset, commitInfo ring); Sonnet fixed LiveSource L1 (commit before startRunning) and L2 (420v forced, delivered FourCC checked) and wired onFault -> Pipeline.sourceFault; Opus fixed Pipeline (duplicates are shown as real unless a prediction slot of the current epoch is pending; low-motion distinct detection in LOCKED_2_2; late predictions (ready > due) never armed; sourceFault; one trace row per slot); lead wired commitInfo into the trace.
+Evidence (lead, `--test replay`, headless simulated 240 Hz grid, colourA_4k60 pace 60, 20 s, Syphon on, audio to BlackHole; trace Player/out/replay/gen2/trace.csv): RESULT PASS: 0 stale commits; 815 real shown; 360 of 360 eligible predicted slots on time (presented - due <= 5.67 ms); motion holds 29 of 389 (7.5%); real arrival->presented p50 8.00 / p99 8.05 ms gen 2 vs 8.39 / 8.48 gen 1 (the constant part is the simulated grid's phase vs the 60 Hz input grid, measured by Sonnet); audio underruns 14 (being fixed separately).
+Review Pipeline.swift fully (races between the pipeline queue, the gate lock, timers, Video/Motion completion queues and the Presenter; epoch logic; dup-show rule correctness for 2:2, 1:1 (2160p30) and 60-distinct input; timer arming/cancel; lease ownership on every path including sourceFault/stop; trace correctness; V for audio) and re-check your round-1 items in Presenter/Video. Also judge whether the replay test (Player/Sources/Tests.swift `replay`) actually proves what it claims.
+For each defect: file:line, failure scenario, fix, severity. Verdict first: ACCEPT / ACCEPT WITH FIXES / REJECT. Under 1,000 words. Final message = the review.
+
+ succeeded in 0ms:
+# Routing Constitution
+
+## Purpose
+
+Choose the **cheapest reliable capability for the current step**, then verify the outcome. Cost never overrides correctness, safety, maintainability, or a demonstrated quality requirement.
+
+This is a decision policy, not a fixed roster. Do not hardcode a permanent model-to-role mapping, force a local model through a task it cannot do, or run a council merely to appear agentic.
+
+## The routing loop
+
+For a meaningful request:
+
+1. **Classify** the work: research, specification, planning, implementation, debugging, review, design, browser/web, security, deployment, data, or memory. A request may have more than one class.
+2. **Retrieve context** in order: TencentDB if healthy → gbrain → canonical Obsidian notes. Canonical written documentation beats synthesized and episodic memory when they disagree. For a meaningful plan or decision boundary, the active primary model may ask the MiniCPM Local Experience / Retrieval / Context Worker Pool to package only the relevant retrieved evidence; MiniCPM is advisory, not the router or final decision maker.
+3. **Choose the tool first.** Prefer a deterministic or specialist tool over language-model reasoning.
+4. **Assess risk and reversibility.** Consider ambiguity, novelty, blast radius, security impact, and available verification.
+5. **Choose model and effort independently.** Select the lowest-cost fit with enough headroom for the actual step.
+6. **Execute minimally.** Re-route at the next meaningful stage rather than locking the whole task to one model or harness.
+7. **Verify with evidence.** Tests, type checks, builds, browser assertions, security checks, or acceptance criteria are stronger than a model's confidence.
+8. **Diagnose before retrying.** On failure, distinguish missing context, wrong tool, insufficient effort, model capability, ambiguous requirements, and implementation defects. Change the failed variable; do not repeat the same strategy blindly.
+
+## Effort levels
+
+| Level | Use for | Required response |
+|---|---|---|
+| E0 — tool only | Queries, conversions, inspection, test execution | Deterministic result; no speculative synthesis. |
+| E1 — light | Small edits, formatting, bounded lookup | Focused verification. |
+| E2 — standard | Normal feature work and ordinary debugging | Tests or equivalent task-specific proof. |
+| E3 — deep | Architecture, hard debugging, large refactors, security-sensitive changes | Plan, graph/impact context, and a deliberate review pass. |
+| E4 — critical | Irreversible, high-consequence, novel, or security-critical work | Strongest relevant verification and independent review when it adds real value. |
+
+## Multi-model policy
+
+Use one model by default. Add a second independent perspective only when it materially improves correctness, coverage, or wall-clock time: difficult architecture, high-impact security, hard debugging, a broad parallelizable change, or an independent review of a consequential diff.
+
+When a review seat exists, it must be independent of the implementation seat. Prefer a different model family only when it is actually available and useful. The reviewer is not a ritual: act on concrete findings, then re-verify.
+
+## Safety and change control
+
+- Inspect live configuration before changing it. Back up each file before modifying it.
+- Never silently install a tool, package, runtime, or external skill. New skills/plugins require source and permission review, including SkillSpector when available.
+- Do not expose credentials, log secret-bearing configuration, or create new paid API spend without explicit authorization.
+- Do not run dynamic security testing against any target without clear ownership or authorization.
+- Do not start a new daemon or framework when existing `ai-route`, `delegate`, OmniRoute, 9router, local runtimes, or harness-native mechanisms already cover the requirement.
+
+## Durable writeback
+
+For a durable decision, build, investigation, or incident, write a concise session note under the vault's allowed paths. Record the decision, evidence, implementation, verification, open thread, and reusable prompt. Do not create a competing task store or rewrite canonical vault truth from agent memory alone.
+
+## Tool ownership
+
+- **Requirements:** Spec Kit.
+- **Task state/dependencies:** Task Master.
+- **Engineering methodology and verification discipline:** Superpowers.
+- **Simplicity/YAGNI:** Ponytail.
+- **Repository comprehension:** Understand Anything when available.
+- **Dependency graph and impact:** GitNexus.
+- **Precise source navigation/editing:** Serena.
+- **Architecture graph:** Graphify.
+- **Structural diff review:** code-review-graph.
+- **Design specialist selection:** the existing unified design orchestrator.
+- **Browser QA:** Playwright, with gstack QA when that workflow is already in use.
+- **Memory:** TencentDB → gbrain → Obsidian.
+
+See [[TOOL-ROUTING]] and [[MODEL-ROUTING]] for the operational detail.
+
+ succeeded in 0ms:
+29:# Task Group: PS5 Pro capture and Smooth60 multistream setup
+42:- PS5 Pro, Elgato 4K S, Smooth60, VideoToolbox, MetalFX, 4K60, Twitch, Kick, YouTube, TwIL-8B, Processor is not initialized
+51:- `~/Developer/Smooth60-reviewed/source/Sources/main.swift` accepts capture-card video, uses VideoToolbox interpolation and optional MetalFX upscaling, records, and supplies a “Smooth60 Stream Output” window for OBS. Its capture picker favored 1080p60 and output window started at 960×540, resized to screen. [Task 1]
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+codex
+I’ll use the Engineering Checklists code-review skill and have the requested GPT-6.2 Astra reviewer inspect the Swift paths. I’ll check the saved replay trace independently.
+mcp: serena/initial_instructions started
+exec
+/bin/zsh -lc 'ls Player/Sources Player/out/replay' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+Player/Sources:
+AudioOut.swift
+FileSource.swift
+LiveSource.swift
+Main.swift
+Motion.swift
+Pipeline.swift
+Presenter.swift
+StreamOut.swift
+Tests.swift
+Trace.swift
+Types.swift
+Video.swift
+
+Player/out/replay:
+gen1
+gen2
+
+hook: PostToolUse
+mcp: serena/initial_instructions (completed)
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/SKILL.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat ~/.agents/CAPABILITIES/coding-workflow-and-review.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat plan/player-spec.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'head -n 4 Player/out/replay/gen2/trace.csv' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+---
+name: engineering-checklists
+description: "Engineering process checklists: spec, plan, TDD, debugging, code review, simplification, API design, git workflow, CI/CD, performance, observability, docs/ADRs, deprecation, launch readiness, idea grilling, evals, agent-harness hardening. Router: pick and read one reference on demand."
+---
+
+# engineering-checklists
+
+Router: one short entry in context; full skills live in `references/<name>/SKILL.md` and load on demand.
+
+## References
+| Reference | Use for |
+|---|---|
+| `spec-driven-development` | Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD ... |
+| `planning-and-task-breakdown` | Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels ... |
+| `incremental-implementation` | Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when pickin... |
+| `test-driven-development` | Drives development with tests using the red-green-refactor loop. Use when implementing any logic, fixing any bug, or changing any behavior. Use when y... |
+| `debugging-and-error-recovery` | Guides systematic root-cause debugging. Use when tests fail, builds break, something that worked yesterday broke, behavior doesn't match expectations,... |
+| `code-review-and-quality` | Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you n... |
+| `code-simplification` | Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or ... |
+| `api-and-interface-design` | Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST or GraphQL endpoin... |
+| `git-workflow-and-versioning` | Structures git workflow practices. Use when making any code change. Use when committing, branching, resolving conflicts, splitting uncommitted work in... |
+| `ci-cd-and-automation` | Automates CI/CD pipeline setup. Use when setting up or modifying build and deployment pipelines. Use when you need to automate quality gates, configur... |
+| `performance-optimization` | Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect performa... |
+| `observability-and-instrumentation` | Instruments code so production behavior is visible and diagnosable. Use when adding logging, metrics, tracing, or alerting. Use when shipping any feat... |
+| `documentation-and-adrs` | Records decisions and documentation. Use when you need to document an architecture decision (ADR) or the reasoning behind a design choice, when changi... |
+| `deprecation-and-migration` | Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation to another. Use ... |
+| `shipping-and-launch` | Prepares production launches. Use when preparing to deploy to production, or when asking what needs to be in place before shipping. Use when you need ... |
+| `source-driven-development` | Grounds every implementation decision in official documentation. Use when you want to verify an approach against the official docs before implementing... |
+| `frontend-ui-engineering` | Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implement... |
+| `browser-testing-with-devtools` | Tests in real browsers via Chrome DevTools MCP. Use when building or debugging anything that runs in a browser. Use when you need to inspect the DOM, ... |
+| `context-engineering` | Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you need to ... |
+| `doubt-driven-development` | Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when you want every assumption cross-examined before p... |
+| `constraint-driven-development` | Establishes a project's quality bar as a written contract and stops agents quietly lowering it. Interviews the user on which dimensions matter, suppli... |
+| `idea-refine` | Refines raw ideas into sharp, actionable concepts through structured divergent and convergent thinking. Use when an idea is still vague, when you need... |
+| `interview-me` | Extracts what the user actually wants instead of what they think they should want. Achieves this through one-question-at-a-time interview until ~95% c... |
+| `grill-me` | Matt Pocock's "Grill Me" skill. Interviews the user one question at a time before building code, writing emails, or creating presentations to ensure c... |
+| `karpathy-guidelines` | Behavioral guidelines to reduce common LLM coding mistakes. Use when writing, reviewing, or refactoring code to avoid overcomplication, make surgical ... |
+| `mattpocock-skills` | Matt Pocock's Agentic Engineering Workflow — Grill me -> Specs (SPEC.md) -> Tickets -> Build -> Review. |
+| `aar-skill` | After-Action Review (AAR) skill (cooper.simson). Reviews completed sessions, analyzes what broke or succeeded, fixes systemic bottlenecks, and saves d... |
+| `eval-design` | Build a production-grade AI Evaluation suite for any LLM feature or agent workflow. Implements the 4-step evaluation design methodology (task specific... |
+| `agent-harness-engineering` | Use when building or hardening an agent harness - Claude Code mods/plugins (hook modules, panes, status lines, multi-session "threads" helpers), bridg... |
+| `ship-software-ladder` | Use when a (possibly non-technical) user wants to build and sell/ship software with AI agents - deciding scope vs risk, building intent-first, definin... |
+| `google-official-skills` | Official Google Agent Skills — Cloud Run (idea to live app), Firebase (backend, auth, Firestore), and Gemini API integration patterns. |
+| `loopforge-devflow` | Tencent LoopForge DevFlow pieces: staged build/review/test loop, separate agents per stage, evidence-gated completion. Only on request. |
+
+## How to use
+1. Match the task to ONE row below (two at most). Read that `references/<name>/SKILL.md`; paths inside it are relative to that folder.
+2. Decide yourself. Ask the user a single multiple-choice question only when the intent is genuinely unclear and the answer changes the result.
+3. Skip the router entirely when the task is small and you already know how.
+
+## Rules
+These are checklists, not mandatory rituals. Small or obvious task: just do it well. Use a reference when the task is big, risky, or the user names the practice. Superpowers plugin skills (brainstorming, writing-plans, systematic-debugging) cover the same ground; prefer whichever is already loaded.
+
+ succeeded in 0ms:
+# Coding Workflow and Review
+Read this when: planning a feature, writing or debugging code, reviewing a diff or PR, committing/shipping, deciding whether to get a second-model review, or choosing between superpowers and the portable methodology skills.
+
+Rule of thumb: methodology skills are prompts, not tools. Load ONE per stage, only when the task warrants it (see [[TOOL-ROUTING]]). Do not run the whole chain on small edits.
+
+## Pick the tool (first match wins)
+| Need | Use | Kind | Available in |
+|---|---|---|---|
+| Unclear idea / requirements before any code | `skill:superpowers:brainstorming` (Claude); else `skill:engineering-checklists→grill-me` | plugin-skill / skill | Claude / all |
+| Written spec for a new feature or project | `skill:engineering-checklists→spec-driven-development` | skill | all |
+| Break a spec into ordered tasks | `skill:superpowers:writing-plans` (Claude); else `skill:engineering-checklists→planning-and-task-breakdown` | plugin-skill / skill | Claude / all |
+| Track tasks, dependencies, next work across sessions | `mcp:taskmaster-ai` (no rival task DB; ~45 tools, no recorded use, load on demand) | MCP | Claude, Codex (as `taskmaster_ai`), Prime |
+| Unfamiliar code: callers, impact, symbols | `mcp:gitnexus` first, then `cli:graphify`; `mcp:serena` for LSP-backed rename/edit | MCP / CLI | gitnexus = all except domni-headless; serena = Claude, Codex, Prime |
+| Implement a multi-file plan in thin slices | `skill:engineering-checklists→incremental-implementation` | skill | all |
+| Execute a written plan (Claude) | `skill:superpowers:executing-plans`; parallel independent tasks: `skill:superpowers:subagent-driven-development` | plugin-skill | Claude only |
+| Guided new feature with explorer/architect/reviewer agents | `skill:feature-dev:feature-dev` | plugin-skill | Claude only |
+| Behavior change or bug fix with proof | `skill:superpowers:test-driven-development` (Claude); else hub `skill:engineering-checklists→test-driven-development` | skill | all |
+| Bug, failing test, unexpected behavior | `skill:superpowers:systematic-debugging` (Claude); else hub `skill:engineering-checklists→debugging-and-error-recovery` | skill | all |
+| Before adding abstraction/dependency/service; trim bloat | `skill:ponytail:ponytail`; review a diff for deletable code: `skill:ponytail:ponytail-review` | plugin-skill | Claude only |
+| Portable "surgical, no overbuild" guard | `skill:engineering-checklists→karpathy-guidelines` | skill | all |
+| Refactor for clarity, behavior unchanged | `skill:engineering-checklists→code-simplification` | skill | all |
+| Review own diff or a PR (single pass, multi-axis) | `skill:engineering-checklists→code-review-and-quality` (portable); Claude PR with bots: `skill:code-review:code-review` | skill / plugin-skill | all / Claude |
+| Deep PR review with specialist agents (tests, silent failures, types, comments) | `skill:pr-review-toolkit:review-pr` | plugin-skill | Claude only |
+| Independent second-model review of a diff | `cli:codex` (`codex review`), or `(archived) gstack-codex` from Claude | CLI / skill | any harness with Bash (codex binary) |
+| Security-relevant diff | `skill:differential-review:differential-review`, then `skill:fp-check:fp-check` on findings | plugin-skill | Claude only |
+| Before claiming done | `skill:superpowers:verification-before-completion` (Claude); else the Verify section below | plugin-skill | Claude only |
+| Commit / branch / PR hygiene | `skill:engineering-checklists→git-workflow-and-versioning` (portable); Claude one-shot: `skill:commit-commands:commit-push-pr` | skill / plugin-skill | all / Claude |
+| Ship pipeline (merge base, test, changelog, PR) | `(archived) gstack-ship` only where gstack is already adopted | skill | all (hub) |
+
+## Default path
+1. Context: `mcp:gitnexus` context/impact on the symbols you will touch; read only targeted files. Check prior decisions in the vault first (policy in [[TOOL-ROUTING]]).
+2. If the request is vague: brainstorm/grill, then a short spec. If it is clear and small, skip to step 4.
+3. Plan: write a task list (`skill:engineering-checklists→planning-and-task-breakdown` or `skill:superpowers:writing-plans`). Persist only multi-session work in `mcp:taskmaster-ai`.
+4. Implement in thin slices with a failing test first for logic/bug changes (`skill:engineering-checklists→test-driven-development`). Apply `skill:ponytail:ponytail` (Claude) or `skill:engineering-checklists→karpathy-guidelines` (others) before adding any abstraction.
+5. Verify (section below), then self-review the diff with `skill:engineering-checklists→code-review-and-quality`.
+6. High-impact, security-sensitive or hard-to-reverse change: get an independent review (next section). Do not use the implementer as the reviewer.
+7. Commit with `skill:engineering-checklists→git-workflow-and-versioning` conventions; open PR only when asked.
+
+## When an alternative wins
+- Portable hub methodology skill -> any non-Claude harness (Codex, Prime, domni, agy): plugin skills do not exist there. In Claude both versions are listed; prefer superpowers (the only ones with real use: brainstorming, writing-plans, executing-plans), treat the hub twins as duplicates.
+- `skill:feature-dev:feature-dev` -> a large feature in an unfamiliar codebase where parallel explorer/architect agents pay off; over-heavy for small changes.
+- `skill:pr-review-toolkit:review-pr` -> broad PR needing test-coverage, silent-failure and type-design checks; `skill:code-review:code-review` -> quick PR pass; `skill:engineering-checklists→code-review-and-quality` -> no plugin available.
+- `cli:codex` review -> independent family for architecture, security-sensitive or high-impact code. Run it on the diff, e.g. `codex review --uncommitted` or `codex review --base main` (flags from `codex review --help`, CLI 0.164; verify flags before scripting). Delegate a bounded task with `cli:delegate` (`codex-luna|codex-terra|codex-sol|glm|local`); the caller still integrates and verifies.
+- `skill:engineering-checklists→doubt-driven-development` -> a plan/decision where hidden failure modes matter more than speed (fresh-context adversarial pass).
+- `skill:engineering-checklists→constraint-driven-development` -> a project needing a written quality bar (CONSTRAINTS.md) that agents must not lower.
+- `skill:engineering-checklists→source-driven-development` -> implementation against a library API; pair with `mcp:context7` for current docs.
+- gstack subset worth keeping (rest is on-demand): `(archived) gstack-autoplan` (only one with real use), `(archived) gstack-review`, `(archived) gstack-investigate`, `(archived) gstack-qa`, `(archived) gstack-ship`, `(archived) gstack-careful` / `(archived) gstack-guard` / `(archived) gstack-freeze` (destructive-command and directory-scope guards). Prefer the non-gstack equivalent above unless gstack is already set up for that repo.
+- `skill:ralph-loop:ralph-loop` -> an unattended iterate-until-tests-pass loop on a well-specified, mechanically verifiable task; cancel with `skill:ralph-loop:cancel-ralph`. Needs a hard completion condition.
+- `skill:ponytail:ponytail-audit` / `skill:ponytail:ponytail-debt` -> whole-repo over-engineering sweep / ledger of `ponytail:` comments.
+- `skill:caveman:caveman-review` or `skill:caveman:caveman-commit` -> only when terse output is wanted; not a quality tool.
+
+## Do not use / known broken
+- Do not run every methodology skill per task (explicitly rejected in [[TOOL-ROUTING]]); do not stack superpowers and a hub twin on the same stage.
+- Do not use `mcp:taskmaster-ai` as a spec store or second database; requirements belong in the spec file.
+- Do not claim an external reviewer approved work unless `codex review` (or equivalent) actually ran on the real diff ([[MODEL-ROUTING]]).
+- `mcp:code-review-graph` is named in policy but is configured only in Codex, not Claude: use `mcp:gitnexus` detect_changes/impact in Claude (`cli:engineering-brain-health` reports it OK in Codex).
+- `skill:gstack-*` beyond the subset above: 54 entries, near-zero use, repo has local patches; do not delete or regenerate.
+- Kept-but-stale harnesses (Kimi) are not review options. Removed: Gemini CLI, OpenCode, aider, Qwen Code, Grok.
+- Plugin skills (`superpowers`, `ponytail`, `pr-review-toolkit`, `feature-dev`, `ralph-loop`, `commit-commands`) are invisible outside Claude Code; a Codex/Prime/Hermes agent must use the hub equivalents.
+- Never push, open a PR or post review comments without the user's ask.
+
+## Verify the result
+- Run the project's own tests, type-check, lint and build; paste the command and result, never assume.
+- Behavior change: the new test fails before the fix and passes after.
+- Public API or shared symbol: `mcp:gitnexus` impact/detect_changes shows no unreviewed callers.
+- Frontend: assert in a browser (`skill:browser-and-computer-use→playwright-cli`), not just a build pass.
+- Security-sensitive: differential review plus `skill:fp-check:fp-check` before reporting; dynamic testing needs explicit authorization.
+- Independent review ran: quote the reviewer command and its findings; address or explicitly reject each.
+
+## Related
+[[INDEX]] [[TOOL-ROUTING]] [[MODEL-ROUTING]] [[HARNESS-INTEGRATION]] [[local-model-routing]] [[github-as-filesystem]]
+
+ succeeded in 0ms:
+# PS5 Player C1 specification
+
+Build one fullscreen macOS 27 player. The Mac owns the Elgato, shows each distinct game frame at the earliest opportunity, predicts between arrivals, plays card audio directly, and publishes **PS5 Capture** to OBS. Start with **2× prediction using Metal block matching at 640×360**. The owner’s target is approximately 33 ms from Mac capture callback to visible response. Report card delay and controller-to-glass latency separately.
+
+Numbers labeled **M** are measurements. Other thresholds below are proposed acceptance bars or starting estimates. No player acceptance run has been performed under this specification.
+
+## 1. Capture, ownership, and presentation
+
+The session queue selects the Elgato by device ID, preflights camera and microphone permission, installs both inputs in one `AVCaptureSession`, and locks the video device across format selection and `startRunning()`. Verify active format, frame durations, delivered dimensions and FourCC after startup. Observe format/duration changes and dropped samples. On change, invalidate outstanding work, drain, rebuild pools and recheck. An explicit unavailable format fails with the enumerated choices.
+
+| Input | Player behavior |
+|---|---|
+| 2160p60 or 59.94 | Detect 2:2. The first copy advances the real image. Its duplicate preserves the pending midpoint. Genuine 60-distinct footage plays real-only at source rate. |
+| 2160p30 or 29.97 | Treat every timely arrival as a candidate distinct frame. Lock from consecutive single-slot intervals. Static repeats suppress prediction. Preserve 4K detail and measure which HDMI copy the card delivers. |
+| 1440p60 or 59.94 | Apply the same 2:2 rule. Warp at 1440p and scale once to the native drawable. |
+
+Video and audio callbacks timestamp arrival immediately and convert source PTS from `session.synchronizationClock` to host seconds. Video hands a retained buffer to a latest-frame mailbox. A short GPU pass compares adjacent delivered luma planes. Port the online `cadence_ref.py` thresholds and eight-observation 2:2 lock. For 30 Hz, use a separate eight-interval 1:1 lock. Track the median of eight valid distinct PTS intervals, initially 33.37 ms. Re-anchor phase at each distinct arrival. On uncertainty, show the candidate real immediately and suspend generation until lock returns.
+
+**240 Hz rule.** A serial presenter wakes on a real-frame notification, acquires a drawable late and plain-presents immediately. It never waits for motion or a display-link tick. The nominal refresh grid is 4.17 ms. `CADisplayLink` tracks screen phase and measures realized refresh. A host timer wakes the presenter at `arrival(B) + kT/f`, with `f=2` or `4` and `1 ≤ k < f`. Compute ahead offscreen. At due time present only a ready prediction for the current B. Otherwise retain or restore B and count the miss. Expire each missed slot permanently.
+
+A newly classified real invalidates all older prediction tokens. Real wins ties. Recheck the token and latest real after `nextDrawable()` and immediately before serialized commit. A committed present is irreversible, so allow at most one outstanding presentation and give the newest real the next drawable. Use two layer drawables. Compare sync on/off on the LG. `R` cancels generation and immediately restores the latest real.
+
+AppKit owns window, keys and display configuration. Separate queues own capture, cadence, motion, presentation, Syphon and CSV draining. Preallocate IOSurface-backed decoded frames, adjacent luma history, motion fields, masks and bounded real/prediction targets. Lease slots through every consuming GPU completion, retaining pixel buffers and CVMetalTexture wrappers. Reuse shared conversion results via GPU dependencies. On exhaustion discard speculative work first. Callbacks never wait for GPU, disk or OBS. Syphon’s bounded mailbox publishes capture-rate real frames by default, optionally the generated sequence, without the HUD.
+
+Decode file input ahead into a bounded rolling pool, retaining both NV12 planes and color attachments. Pace against absolute rational-rate host deadlines, stamp actual arrival, and report missed emissions. Real and predicted paths share the spike’s range, matrix and chroma-siting conversion. Use tagged BT.709 SDR for the first hardware run. Reject unsupported HDR transfers explicitly.
+
+## 2. Files and integration contracts
+
+All paths below are relative to `Player/`. Freeze `Types.swift` first. Swift signatures below are the cross-file surface. `Double` timestamps are monotonic host seconds.
+
+| File | Owner | Contract |
+|---|---|---|
+| `Types.swift` | Sonnet | `Frame(id: UInt64, pts: Double, arrival: Double, image: CVPixelBuffer, format: CMFormatDescription)`; `AudioChunk(pts: Double, sample: CMSampleBuffer)`; `Picture(epoch: UInt64, id: UInt64, fraction: Double, texture: MTLTexture, lease: Lease)`; `Lease` releases on last consumer. `Source.start(video: @escaping (Frame)->Void, audio: @escaping (AudioChunk)->Void) throws`, `stop()`. Define `Config`, `Action`, `Verdict(distinct: Bool, locked: Bool, cut: Bool, period: Double)`, `Event` with CSV fields below. |
+| `LiveSource.swift` | Sonnet | `LiveSource.init(_ c: Config) throws`, conforms to `Source`. Adapt `capture_probe` guards and `syphon_spike` format selection. |
+| `FileSource.swift` | Sonnet | `FileSource.init(_ c: Config) throws`, conforms to `Source`. Supports native PTS, 2:2 replay, 1:1 replay and timestamped PCM. |
+| `Video.swift` | Sol | `Video.init(_ c: Config) throws`; `prepare(_ f: Frame, done: @escaping (Picture,Double)->Void)` returns real image and adjacent-frame luma MAD. Owns conversion shaders and target leases. |
+| `Motion.swift` | Opus | `Motion.init(_ c: Config) throws`; `predict(_ a: Frame, _ b: Frame, epoch: UInt64, fractions: [Double], ready: @escaping (Picture)->Void)`; `verify(_ c: Frame)->Bool?` returns latest completed verdict. Owns motion shaders and asynchronous verification. |
+| `Pipeline.swift` | Opus | `Pipeline.init(_ c: Config, video: Video, motion: Motion, present: Presenter, stream: StreamOut, audio: AudioOut, log: Trace)`; `ingest(_ f: Frame)`, `apply(_ a: Action)`, `stop()`. Owns cadence, epoch, timers and cancellation. |
+| `Presenter.swift` | Sol | `Presenter.init(_ c: Config, shown: @escaping (Picture,Double?)->Void) throws`; `invalidate(_ epoch: UInt64)`, `submit(_ p: Picture)`, `apply(_ a: Action)`, `stop()`. Supports window and timed headless sink. |
+| `AudioOut.swift` | Sol | `AudioOut.init(_ c: Config) throws`; `push(_ a: AudioChunk)`, `setVideoDelay(_ seconds: Double)`, `trim(_ seconds: Double)`, `stop()`. |
+| `StreamOut.swift` | Sonnet | `StreamOut.init(_ c: Config) throws`; `publish(_ p: Picture)`, `stop()`. Embed the vendored Syphon framework and license. |
+| `Trace.swift` | Sonnet | `Trace.record(_ e: Event)`, `close()`. CSV includes source ID/PTS, arrival, verdict, epoch, fraction, due/ready/commit/presented times, drawable wait, miss reason, audio trim and underruns. |
+| `Tests.swift` | Sonnet | `Tests.run(_ name: String, config: Config) throws` uses production components. |
+| `Main.swift`, `build.sh`, `Info.plist` | Sonnet | `@main PlayerMain.main() throws` wires CLI, controls and shutdown. `Player/build.sh` invokes optimized `xcrun swiftc`, embeds and ad-hoc signs `Player/build/PS5Player.app`. Include camera/microphone usage strings and games category. Compile shader strings at startup. |
+
+`G` toggles generation, `2`/`4` select factor, `[`/`]` adjust warp strength independently of due time, `H` toggles real/predicted fps, misses, motion time, arrival-to-present and audio offset. `S` toggles sync, `A`/`Z` adjust audio trim and Escape quits.
+
+## 3. Prediction and verification
+
+**M, M3 Pro, 4K output under load.** Clean wall-time p50/p99 was **4.96/9.53 ms** for block matching and **14.42/19.31 ms** for VT at 640×360. VT at 1280×720 took **20.58/33.02 ms**. Across 573 locked pairs, full-step luma PSNR was 22.78 dB repeating B, 26.00 block and 27.07 VT. Select VT only when the complete loaded player passes 12 ms p99 arrival-to-ready at 2× and improves RGB quality. Qualify 4× separately against its first 8.34 ms deadline and each subsequent slot. [Block timing](research/probes/out/predict/timing/3840x2160_m640_block_on_night.log) · [VT 360p](research/probes/out/predict/timing/3840x2160_m640_vtof_on_night.log) · [VT 720p](research/probes/out/predict/timing/3840x2160_m1280_vtof_on.log) · [Quality](research/probes/out/predict/run_3840x2160_quality.log)
+
+Match 8×8 blocks within ±16 low-resolution pixels. Normalize both engines to `B(x) ≈ A(x+d)`. Gather full-resolution B at `uv + α*d/lowSize`, with `α=k/f` at default strength. Sample luma and chroma at corresponding positions. Invalid coordinates and disocclusions use B at the original pixel. Freeze static/HUD pixels below 1 luma code of local change. Fade confidence across residuals of 15–40 codes. Reject inconsistent reverse vectors above 2 low-resolution pixels where available. Hold B on cuts, cadence breaks, or when over 25% of moving blocks saturate the search. Compare a cached low-resolution full-step forecast with the next timely distinct C. If mean absolute error exceeds 12 codes and 1.2× repeat error, suppress predictions for one second, then require lock.
+
+## 4. Audio
+
+Use LG speakers for calibration. Let `V = median(real presentedTime − host video PTS)`. Target acoustic time for audio PTS `t` is `t + V + trim`. Estimate callback-to-ear latency `L` from output device latency, safety offset, selected stream latency and buffer frames divided by actual sample rate, plus calibrated residual. With audio callback age `A`, extra delay is `max(0, V + trim − A − L)`. When scheduling from HAL `inOutputTime`, that timestamp already locates hardware handoff. Add only remaining downstream latency. Report unavoidable AirPods lag at zero added delay.
+
+Start at 128 frames if supported. A timestamped PCM ring uses slow occupancy feedback and bounded ±0.5% resampling for drift. Re-anchor on discontinuity, underrun or route change. Tee optional BlackHole audio independently and mute OBS monitoring. SDK contracts checked in `AudioHardware{,Base}.h`, `AVCaptureSession.h`, `CAMetalLayer.h` and `MTLDrawable.h`.
+
+## 5. Tonight’s acceptance runs
+
+- **Headless** `--test unit` must pass cadence golden traces, translated color squares, cuts, static HUD, early-real races, blocked drawables, lease exhaustion, clock drift and trim sign. Color bars must match reference RGB within two codes per channel. These exercise logic and shaders.
+- **Color quality** `--test quality` uses colorful gameplay with pans, HUD and occlusions. Check decoded chroma and exported RGB. Score full-step against held-out C and half-step against withheld frames from verified distinct 60 fps footage. Report per-channel PSNR/SSIM, repeat baseline, wins and fallback coverage. Target ≥1 dB mean RGB gain and ≥90% wins on moving pairs. Export labeled typical/worst PNG crops and synchronized repeat/predicted/reference video. A 2:2 recording has no midpoint ground truth.
+- **Replay** `--test replay` runs identical 4K content at 60-slot 2:2 and 30-slot 1:1, crossing GPU load off/on (4 ms work, 2 ms gap) with Syphon off/on and a consuming client. Require zero stale commits, ≥99% eligible midpoints ready on time, and real-frame p99 regression ≤1 built-in refresh versus `R`. Report fallback and decode drops separately. Simulated arrivals exclude USB delay.
+- **Window and soak.** Repeat both inputs fullscreen on the built-in panel. Check keys, color, resize, audio and measured refresh. Exclude missing `presentedTime` from latency percentiles and report coverage. Loop the loaded case ten minutes. Require zero underruns, bounded slots and final-minute median RSS within 32 MiB of minute two. LG scanout, Bluetooth acoustics and OBS streaming remain hardware tests.
+
+## 6. Tomorrow and work order
+
+1. **K0/K1.** Connect Elgato directly. Enumerate USB speed, FourCCs and rates. Compare offered 2160p60, 2160p30 NV12 and 1440p60 for PTS age, drops, color and compression. Select the lowest-delay stable 4K mode, retaining 1440p60 as fallback.
+2. **P3/K3.** Run `--screen LG --display-mode hz:240 --link-hz 240`. Verify actual refresh, direct display via Metal HUD, sync/tearing and 120/60 Hz comparisons. In an OBS test scene consume **PS5 Capture** for 30 minutes. Check color, render drops and reconnection after restart.
+3. **Physical acceptance.** Record flash/clap at the ear on LG and AirPods. Target p95 sound lead ≤15 ms and lag ≤45 ms. Film controller and LG together at 240 fps for ≥30 presses each on passthrough, `R` and 2×. Report median/p95 alongside software timing.
+4. **Build order.** Sonnet freezes contracts, then builds sources, packaging and tests while Opus implements cadence/prediction and Sol implements display/audio. Integrate real-only first, then 2×, Syphon and 4×. Fable reviews motion sign, masks and RGB evidence. Astra reviews ownership, stale-present races, clock arithmetic and end-to-end traces before hardware sign-off.
+
+
+## 7. Lead decisions (binding; added after Astra's spec, Fable's P1 review plan/review-fable-P1.md, and display facts read tonight)
+
+**Display facts (measured 2026-11-29 01:50, scratchpad modes tool):** LG ULTRAGEAR+ is attached to the Mac now. Current mode 6016x3384 pixels ("looks like 3008x1692") @144 Hz, a SCALED mode (compositor downsamples to the 3840x2160 panel). Offered: 3840x2160 pixels @240/144/95/60 both as "looks like 1920x1080" (HiDPI, backing 3840x2160) and 1x 3840x2160 points. NSScreen at 144: min = max refresh 6.94 ms (no VRR exposed). Built-in: 3456x2234 @120 (min 8.33 ms, max 41.7 ms, granularity 4.17 ms). The Elgato is not connected tonight.
+- Presenter selects, on the chosen screen, the mode whose **pixel size equals the panel's native size (3840x2160 on the LG)** at the wanted Hz, preferring the HiDPI 1920x1080-point variant; `drawableSize` = native pixels, `contentsScale` = backingScaleFactor, so nothing scales after us. Restore the previous mode at exit (also on Esc, SIGINT, crash path where possible). Built-in: keep native 3456x2234 @120.
+- Layer colorspace option `--colorspace none|srgb|709` (default none: no ColorSync conversion, like Elgato passthrough). Same for real and predicted.
+
+**Prediction engine (Fable's review items, all adopted):**
+- Block match 8x8 at 640x360 is the default engine; VTOpticalFlow 640x360 behind `--motion vtof`. Switch by measured miss rate, not by default.
+- Search radius and vector clamp defined in FULL-RES pixels (default ±96 px at 4K, i.e. ±16 low-res px at 640x360) and scaled per motion size (fixes D1). VTOF scale = exact ratio of sizes, not a calibration sample (D6).
+- Output = `mix(B(q), B(q + a*d(q)), conf(q))` (confidence blends pixels; do NOT scale vectors). conf from residual (fade 15..40 codes), zero-vector preference (if zero-vector residual <= best + 2 codes, d = 0), static/HUD mask (pixel unchanged < 1 code over the last 8 real frames -> conf 0, dilated by one block).
+- Field dilation toward the longer vector over 3x3 blocks before warping (reduces D8 leading-edge squeeze); clamp coordinates to the frame; no inpainting.
+- Luma sampled Catmull-Rom (keeps predicted frames as sharp as real); chroma bilinear at the matching coordinate. Real and predicted frames go through ONE ycbcr->rgb function with matrix/range read from the buffer attachments.
+- alpha for a slot = (slot target host time - B's arrival time) / measured game period, so a late slot gets the right alpha; alpha = 0 (repeat B) on cut, cadence break, gap other than the locked one, or confidence collapse.
+- Verify step per Astra §3 (low-res full-step forecast vs next real C; suppress 1 s when worse).
+- Deadline: if the prediction for a slot is not ready at its due time, show B (already on screen: present nothing) and count the miss.
+- No retry-until-clean in any benchmark; report p99, p99.9, max and miss counts from the full run.
+
+**Picture path:** `Picture.texture` is BGRA8Unorm at source size (both real and predicted, identical attachments). Presenter draws it to the drawable with one pass (straight copy when sizes match). Syphon publishes the real `Picture.texture`.
+
+**Sources for tests:** testclips/colour{A,B,C,D}_4k60.mov (GTA 6 Day 8 stream, 1080p60 upscaled to 3840x2160 HEVC, 2:2 cadence, colourful, HUD + webcam overlay), colour{A..D}_4k30.mov (every other frame, 30 fps, 1:1), elgato_native_4k60.mov (true 4K capture, 2:2, low saturation), elgato_native_4k30.mov. FileSource modes: `--pace 60` (emit each file frame on 1/60 s slots), `--pace 30`, `--pace native`; `--loop`. A true-60-fps clip for half-step ground truth may be added as testclips/truth60_*.mov.
+
+**Process:** one owner per file. Nobody edits another owner's file; report needed changes to the lead. Every file compiles with `Player/build.sh`. Shaders are runtime-compiled source strings, one shader file per owner (inside their own Swift file).
+
+ succeeded in 0ms:
+src_id,pts,arrival,distinct,locked,cut,period,epoch,kind,fraction,alpha,due,ready,commit,presented,drawable_wait,miss_reason,motion_ms,audio_trim_ms,audio_underruns
+0,473439.693803,473439.693851,1,0,0,0.033367,1,real,0.000000,0.000000,473439.693851,473439.704591,0.000000,,0.000000,,0.000000,0.000000,0
+0,0.000000,473439.693851,0,0,0,0.000000,1,real,0.000000,0.000000,473439.693851,473439.704591,473439.704752,473439.710221,0.000000,,0.000000,0.000000,0
+1,473439.710470,473439.710531,1,0,0,0.033367,2,real,0.000000,0.000000,473439.710531,473439.713752,0.000000,,0.000000,,0.000000,0.000000,0
+
+exec
+/bin/zsh -lc 'cat plan/tasks/COMMON.md plan/review-astra-video-presenter.md plan/review-fable-motion-audio-capture.md' in /Users/parthsingh/Developer/ps5-framegen
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+ succeeded in 0ms:
+# Common rules for every worker (player build, 2026-11-29 night)
+- Project: ~/Developer/ps5-framegen. Spec: plan/player-spec.md (section 7 = binding lead decisions). Shared contracts: Player/Sources/Types.swift (FROZEN: do not edit; if you need a change, say so in your final report and work around it).
+- You own ONLY the files named in your task. Never edit another file. Other workers are editing their files at the same time.
+- Check your file compiles against the frozen stubs of everyone else: `Player/check.sh Sources/<YourFile>.swift [Sources/<YourOtherFile>.swift]` (typechecks Types.swift + Player/stubs/* for all files you do not own + your files). Do not run Player/build.sh (other files may be mid-edit).
+- Metal shaders: runtime-compiled source strings inside your own Swift file, via GPU.shared.library(source:).
+- No per-frame allocation on hot paths (pools, preallocated buffers). Callbacks never block on GPU, disk, or locks held by other queues.
+- Colour conversion reference: research/probes/syphon_spike.swift (BT.709/601 matrix from buffer attachments, limited/full range, chroma siting) passed a selftest with max error 1 code. Real frames (Video.swift) and predicted frames (Motion.swift) must use the same conversion math (copy it verbatim) so a static pixel is bit-identical in both.
+- Label any number you report as measured (how) or estimate. Never claim a test passed unless you ran it and saw the output.
+- No network, no installs, no git operations.
+- Final message: what you built (file, lines), what you checked and how, known gaps, and any contract change you need.
+- **Lease ownership rule (binding):** a Picture handed to you in a callback (Video.prepare `done`, Motion.predict `ready`) carries ONE reference that you now own. `Presenter.submit(p)` CONSUMES one reference (the Presenter releases it when the GPU is done with it, or when it drops/invalidates it). `StreamOut.publish(p)` and `Presenter`'s `shown` callback do NOT consume: StreamOut retains if it keeps the texture and releases when its blit completes; the `shown` receiver must retain before keeping. Anyone who drops a picture it owns calls `p.lease.release()` exactly once. Leases trap on over-release.
+- Stage-1 contract notes (from Sonnet): Pipeline has `func shown(_ p: Picture, _ presented: Double?)`; Main wires Presenter's `shown` to it. Keys are handled in Main via an NSEvent monitor -> `pipeline.apply`; the Presenter creates and owns its window. `TexturePool(count:width:height:label:storage:)`, `checkout() -> (MTLTexture, Lease)?` (returns to pool at lease zero). `GPU.shared.texture(from:plane:format:)` returns (MTLTexture, CVMetalTexture): keep the CVMetalTexture alive until GPU completion. Config defaults: sync on, hud off, syphon on, audio on, screen builtin, gen 2.
+REJECT
+
+1. **P0 — Live capture can abort before the first frame.** Main calls `source.start` after switching the display mode. On the live path, `beginConfiguration()` is still open when `startRunning()` executes because `commitConfiguration()` is deferred until function exit. AVFoundation raises `NSGenericException` for that ordering, outside Swift’s `catch`. Commit the session configuration before starting it, while keeping the device format lock through startup. [Main.swift:73](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Main.swift:73) · [LiveSource.swift:176](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:176) · [LiveSource.swift:216](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:216)
+
+2. **P1 — A drawable timeout can lose the newest real indefinitely.** If `nextDrawable()` returns `nil` and the mailbox generation is unchanged, `pump()` clears and releases the pending picture. If that real introduced a pause menu, subsequent identical frames are suppressed as duplicates. The previous scene can remain visible after drawables become available again. Keep the newest real pending across transient acquisition failures and retry with bounded backoff. Let a newer real replace it and stop retries on shutdown. [Presenter.swift:255](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:255) · [Pipeline.swift:396](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Pipeline.swift:396)
+
+3. **P1 — An expired prediction can still commit.** The pipeline accepts a prediction completed up to 2 ms after its deadline. A second path exists when a prediction was ready on time but drawable acquisition stalls past a later slot. The final commit checks epoch and pending priority only. With the same real still current, the obsolete fraction can reach the screen. Reject predictions whose `ready` exceeds `due`, carry the slot’s expiry through drawable acquisition, and recheck it under the commit lock. Count the miss and restore the current real if a previous fraction is still visible. [Pipeline.swift:486](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Pipeline.swift:486) · [Presenter.swift:340](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:340)
+
+4. **P1 — Capture can select a format that Video silently drops.** LiveSource accepts native BGRA and several 4:2:2 formats and requests native delivery. Video accepts only two-plane `420v` and `420f`. A card offering packed 4:2:2 at the requested resolution can therefore start delivering frames while the player shows none. Negotiate supported NV12 output, verify the delivered FourCC, and fail startup with the actual format if conversion is unavailable. [LiveSource.swift:95](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:95) · [LiveSource.swift:166](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:166) · [Video.swift:287](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Video.swift:287)
+
+5. **P1 — A format change can suppress the first real in the new mode.** Video rebuilds the target pool on resize but keeps `previousSlot`. If the first new-resolution frame has the same downsampled luma as its predecessor, cadence can discard it as a duplicate and leave an old-format prediction pending. Main also leaves `LiveSource.onFault` unwired. On a format change, invalidate the epoch, discard old-format work, clear luma and cadence history, and force the first validated new-format frame through as real. [Video.swift:308](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Video.swift:308) · [Video.swift:323](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Video.swift:323) · [Main.swift:41](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Main.swift:41)
+
+6. **P2 — The trace cannot establish commit timing.** I counted 170 presented rows in the existing 2× replay CSV. Every row had `commit=0` and `drawable_wait=0`. A delayed commit and a delayed scanout are indistinguishable. Measure acquisition around `nextDrawable()`, timestamp the successful serialized commit, and emit both against the picture’s epoch and fraction. [Presenter.swift:255](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:255) · [Presenter.swift:366](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:366) · [Replay trace](/Users/parthsingh/Developer/ps5-framegen/Player/out/replay/gen2/trace.csv)
+
+7. **P2 — The documented LG acceptance command exits before mode selection.** I ran the specified flags against the built player with `--test noop`. It exited 2 on `--display-mode`. The same parser check passed with `--screen LG --hz 240`. Update the acceptance command to use those flags. [Types.swift:390](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Types.swift:390) · [Player specification](/Users/parthsingh/Developer/ps5-framegen/plan/player-spec.md)
+
+The successful drawable path reselects the pending picture after acquisition and checks again under the commit lock. The GPU and `shown` references have separate releases. The LG selector prefers native-pixel HiDPI, the HUD blends into the drawable, and Escape and SIGINT reach mode restoration. App-scoped configuration supplies the crash fallback. I checked those paths and the NV12 matrix, range, and chroma-siting logic in source. Physical scanout, sync toggling, crash restoration, and byte-for-byte real/predicted colour parity remain unverified in this review.# Review: Motion, AudioOut, LiveSource — Claude Fable 5.2, 2026-11-29
+
+From reading the code and the macOS SDK headers. I ran nothing; numbers are estimates.
+
+| File | Verdict |
+|---|---|
+| `Motion.swift` | **ACCEPT WITH FIXES** (M1, M2 first) |
+| `AudioOut.swift` | **ACCEPT WITH FIXES** (A1 is the likely underrun cause) |
+| `LiveSource.swift` | **REJECT as written**: L1 throws on the first start. L1 and L2 fixed makes it acceptable |
+
+## 1. Motion.swift
+
+Sign, scale and units are right: matcher `B(p) ~ A(p+d)` (102), warp `B(q + alpha*d/lowSize)` (250), advection to `centre - alpha*v` (205), radius scaled from full-res pixels (688), VTOF exact size ratio (624). Luma and chroma share one coordinate and one confidence, so I expect no colour fringing.
+
+**Deviations**
+- **(a) advection: justified.** It is the real fix for D8; plain dilation hands the mover's vector to background blocks beside it.
+- **(c) confidence at the source: justified.** It fixes D9 (camera-locked character over a pan). Cost: over a static background the trailing edge is kept too, so the silhouette stays and the interior slides.
+- **(b) erode 2, grow 2: not proven safe**, see M1.
+- **Leading-edge freeze vs HUD: keep the freeze.** A frozen edge looks like no frame generation there; a damaged HUD is a new artefact. Luma history cannot tell a static overlay from a flat background.
+
+| # | Line | Defect and scenario | Fix | Sev |
+|---|---|---|---|---|
+| M1 | 530, 827, 160 | The static mask uses 6×6 averaged luma, then an opening of radius 2. Static elements thinner than 30 px at 4K are removed; under about 12 px they never register. Crosshair, ammo digits, subtitles and thin bars over a pan fade in place and ghost at `q - alpha*d` every other frame. Selftest 3 uses a 700×260 HUD and cannot see it. | Selftest with a 4 px crosshair, 16 px bar, 24 px text over a pan; export HUD crops from colourA. If they wobble, erode 0 or 1 and accept the PSNR cost. | High |
+| M2 | 669-674, 986 | `_verdict` is sticky and one frame late. After a 1 s suppression the first new pair is judged with the old `false`: each bad verdict costs 2 s and two lock drops. | Read-and-clear in `verify()`, or tag with B's id. | Med |
+| M3 | 985 | `maeF > 12` is a whole-frame mean. 20 % of the frame wrong by 40 codes gives 8: verify fires only on total failure. | Average over changed pixels (`abs(B-C) > 3`). | Med |
+| M4 | 863-864 | Whole-frame fallback has no hysteresis: a pair near 0.25 toggles prediction, seen as pulsing judder. | Enter below 0.25, leave above 0.35. | Med |
+| M5 | 198 | VTOF only: advect is 21×21 taps per flow pixel at alpha 0.5, about 100 M samples per slot. | Advect on an 8 px grid, or skip. | Med |
+| M6 | 240-268 | No vector-consistency term (spec §3, 2 px). A mover over a differently moving background can halo. | Try `c *= 1 - smoothstep(1, 2, length(F(q) - Fbase(suv)))` on real clips first. | Low |
+| M7 | 688 | 1440p input gives R = 24 (2.2× the candidates). Untimed. | Time the 1440p60 fallback. | Low |
+| M8 | 870-933 | Per-frame heap traffic: arrays, sort, closures, about 25 string-keyed pipeline lookups. | Properties and fixed arrays. | Low |
+| M9 | selftest 2 | "Bit-identical" is tested against Motion's own `convert_plain`, never `Video.prepare` (a fragment shader). | One cross-test at alpha 0. | Low |
+
+Thread safety is sound: state on `work`, one GPU queue, shared values locked. `disableFallback` and `literalDilation` are unsynchronised but test-only.
+
+## 2. AudioOut.swift
+
+The formula matches the spec (806-824) and the trim sign is right. With `extra > 0` the capture age cancels: source time is `acoustic - V - trim`. The render callback takes no locks and allocates nothing. The resampler is stable; 100 ppm drift settles near 0.4 ms.
+
+| # | Line | Defect and scenario | Fix | Sev |
+|---|---|---|---|---|
+| A1 | 811-824, 504 | **No margin at the write head.** With `extra = 0` the callback wants PTS `now - A` to `now - A + buffer`, but just before a chunk lands the newest sample is `now - A`: one callback per chunk runs dry. `A` is a slow mean, so a late chunk is not covered. FileSource stamps chunks at their start and its timer overshoots up to about 9 ms; with small V, `V - A - L` is below buffer plus overshoot. That gives a few underruns per second at about 6 chunks/s, consistent with 18-54 in 20 s. Live, the same holds whenever `L + A >= V`: **AirPods always**. | Peak-hold `A` (max over 1 s, slow decay) and floor the delay: `extra = max(buffer/rate + jitter, V + trim - A - L)`. Log `extra`, `A` and chunk lateness per underrun to confirm. | High |
+| A2 | 131, 807-810 | The BlackHole tee is `synchronized: false`, so `extra` is always 0: about one click per capture chunk into OBS. Its underruns are not in `underruns` (73) or the CSV. | Same floor; add tee underruns to the trace. | High |
+| A3 | 55-58 | V starts at 0, arrives after 0.5 s, then updates every 0.5 s. At 240 Hz the median can flip by 4.17 ms and the resampler chases it for 0.8 s. | Hold start until the first V; ignore changes under 2 ms. | Med |
+| A4 | 75-88 | AirPods: status shows "added 0 ms" but not the unavoidable lag. | Print `max(0, A + L - V - trim)`. | Low |
+| A5 | 40 | Routes are polled at 500 ms: up to half a second of silence on a switch. | Fine tonight. | Low |
+
+## 3. LiveSource.swift
+
+| # | Line | What breaks tomorrow | Fix | Sev |
+|---|---|---|---|---|
+| L1 | 171-178, 216 | The `defer` with `commitConfiguration()` is at function scope, so `startRunning()` runs inside an open configuration. `AVCaptureSession.h:586`: commit first, "otherwise an NSGenericException is thrown". The spike's `defer` sat in a helper that returned before start. | Commit after setting the durations, keep the device locked, start, then unlock. | Blocker |
+| L2 | 95-105, 166 | `2vuy`, `yuvs`, BGRA and planar count as uncompressed and are delivered untouched, but `Video.swift:258` accepts only 420v/420f. A mode offered only as YUY2 gives no picture. | If the chosen subtype is not 420v/420f, request 420v in `videoSettings`. | High |
+| L3 | 44, Main.swift | `onFault` is never wired: unplug, runtime error or format change only prints, and the last frame stays up (spec §1 wants invalidate and rebuild). | Wire to a pipeline reset or clean exit. | Med |
+| L4 | 235-239 | Zero frames after 1 s is not a fault: PS5 HDCP on gives a silent black window. Delivered size and FourCC are logged, not checked. | Fault on `delivered == 0`, naming HDCP; compare the shape with the choice. | Med |
+| L5 | 330-336 | Video PTS NaN means V never updates (audio stays in A1); NaN audio chunks are rejected whole. | Fall back to `arrival`, log once. | Low |
+| L6 | 104, 118 | P010 (PS5 HDR on) is labelled "compressed" and, with `--allow-compressed`, converted without tone mapping. | Reject HDR formats by name. | Low |
+| L7 | 151, 304 | Microphone denied aborts the whole start. | Degrade to video only. | Low |
+
+Correct as written: the `best` ladder with uncompressed first (133-140), 59.94/29.97 matching, lock across start, mismatch check, KVO after our own changes, in-use guard, arrival stamped first, 48 kHz float stereo, both usage strings in Info.plist.
+
+**Order:** L1, L2, A1/A2, M1 test and crops, M2, then L3/L4.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc 'cat plan/review-astra-video-presenter.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/references/code-review-and-quality/SKILL.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'nl -ba Player/Sources/Pipeline.swift | head -n 350' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+REJECT
+
+1. **P0 — Live capture can abort before the first frame.** Main calls `source.start` after switching the display mode. On the live path, `beginConfiguration()` is still open when `startRunning()` executes because `commitConfiguration()` is deferred until function exit. AVFoundation raises `NSGenericException` for that ordering, outside Swift’s `catch`. Commit the session configuration before starting it, while keeping the device format lock through startup. [Main.swift:73](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Main.swift:73) · [LiveSource.swift:176](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:176) · [LiveSource.swift:216](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:216)
+
+2. **P1 — A drawable timeout can lose the newest real indefinitely.** If `nextDrawable()` returns `nil` and the mailbox generation is unchanged, `pump()` clears and releases the pending picture. If that real introduced a pause menu, subsequent identical frames are suppressed as duplicates. The previous scene can remain visible after drawables become available again. Keep the newest real pending across transient acquisition failures and retry with bounded backoff. Let a newer real replace it and stop retries on shutdown. [Presenter.swift:255](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:255) · [Pipeline.swift:396](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Pipeline.swift:396)
+
+3. **P1 — An expired prediction can still commit.** The pipeline accepts a prediction completed up to 2 ms after its deadline. A second path exists when a prediction was ready on time but drawable acquisition stalls past a later slot. The final commit checks epoch and pending priority only. With the same real still current, the obsolete fraction can reach the screen. Reject predictions whose `ready` exceeds `due`, carry the slot’s expiry through drawable acquisition, and recheck it under the commit lock. Count the miss and restore the current real if a previous fraction is still visible. [Pipeline.swift:486](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Pipeline.swift:486) · [Presenter.swift:340](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:340)
+
+4. **P1 — Capture can select a format that Video silently drops.** LiveSource accepts native BGRA and several 4:2:2 formats and requests native delivery. Video accepts only two-plane `420v` and `420f`. A card offering packed 4:2:2 at the requested resolution can therefore start delivering frames while the player shows none. Negotiate supported NV12 output, verify the delivered FourCC, and fail startup with the actual format if conversion is unavailable. [LiveSource.swift:95](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:95) · [LiveSource.swift:166](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/LiveSource.swift:166) · [Video.swift:287](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Video.swift:287)
+
+5. **P1 — A format change can suppress the first real in the new mode.** Video rebuilds the target pool on resize but keeps `previousSlot`. If the first new-resolution frame has the same downsampled luma as its predecessor, cadence can discard it as a duplicate and leave an old-format prediction pending. Main also leaves `LiveSource.onFault` unwired. On a format change, invalidate the epoch, discard old-format work, clear luma and cadence history, and force the first validated new-format frame through as real. [Video.swift:308](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Video.swift:308) · [Video.swift:323](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Video.swift:323) · [Main.swift:41](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Main.swift:41)
+
+6. **P2 — The trace cannot establish commit timing.** I counted 170 presented rows in the existing 2× replay CSV. Every row had `commit=0` and `drawable_wait=0`. A delayed commit and a delayed scanout are indistinguishable. Measure acquisition around `nextDrawable()`, timestamp the successful serialized commit, and emit both against the picture’s epoch and fraction. [Presenter.swift:255](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:255) · [Presenter.swift:366](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Presenter.swift:366) · [Replay trace](/Users/parthsingh/Developer/ps5-framegen/Player/out/replay/gen2/trace.csv)
+
+7. **P2 — The documented LG acceptance command exits before mode selection.** I ran the specified flags against the built player with `--test noop`. It exited 2 on `--display-mode`. The same parser check passed with `--screen LG --hz 240`. Update the acceptance command to use those flags. [Types.swift:390](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/Types.swift:390) · [Player specification](/Users/parthsingh/Developer/ps5-framegen/plan/player-spec.md)
+
+The successful drawable path reselects the pending picture after acquisition and checks again under the commit lock. The GPU and `shown` references have separate releases. The LG selector prefers native-pixel HiDPI, the HUD blends into the drawable, and Escape and SIGINT reach mode restoration. App-scoped configuration supplies the crash fallback. I checked those paths and the NV12 matrix, range, and chroma-siting logic in source. Physical scanout, sync toggling, crash restoration, and byte-for-byte real/predicted colour parity remain unverified in this review.
+ succeeded in 0ms:
+---
+name: code-review-and-quality
+description: Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you need to assess code quality across multiple dimensions before it enters the main branch. Use when asked to review a diff or a pull request, even when the diff is pasted inline.
+---
+
+# Code Review and Quality
+
+## Overview
+
+Multi-dimensional code review with quality gates. Every change gets reviewed before merge — no exceptions. Review covers five axes: correctness, readability, architecture, security, and performance.
+
+**The approval standard:** Approve a change when it definitely improves overall code health, even if it isn't perfect. Perfect code doesn't exist — the goal is continuous improvement. Don't block a change because it isn't exactly how you would have written it. If it improves the codebase and follows the project's conventions, approve it.
+
+## When to Use
+
+- Before merging any PR or change
+- After completing a feature implementation
+- When another agent or model produced code you need to evaluate
+- When refactoring existing code
+- After any bug fix (review both the fix and the regression test)
+
+## The Five-Axis Review
+
+Every review evaluates code across these dimensions:
+
+### 1. Correctness
+
+Does the code do what it claims to do?
+
+- Does it match the spec or task requirements?
+- Are edge cases handled (null, empty, boundary values)?
+- Are error paths handled (not just the happy path)?
+- Does it pass all tests? Are the tests actually testing the right things?
+- Are there off-by-one errors, race conditions, or state inconsistencies?
+
+### 2. Readability & Simplicity
+
+Can another engineer (or agent) understand this code without the author explaining it?
+
+- Are names descriptive and consistent with project conventions? (No `temp`, `data`, `result` without context)
+- Is the control flow straightforward (avoid nested ternaries, deep callbacks)?
+- Is the code organized logically (related code grouped, clear module boundaries)?
+- Are there any "clever" tricks that should be simplified?
+- **Could this be done in fewer lines?** (1000 lines where 100 suffice is a failure)
+- **Are abstractions earning their complexity?** (Don't generalize until the third use case)
+- Would comments help clarify non-obvious intent? (But don't comment obvious code.)
+- Are there dead code artifacts: no-op variables (`_unused`), backwards-compat shims, or `// removed` comments?
+- **Is a new conditional bolted onto an unrelated flow?** That's a design smell, not a nit — push the logic into its own helper, state, or policy instead of tangling an existing path.
+- **Do repeated conditionals on the same shape appear?** They signal a missing model or dispatcher. A "temporary" branch is usually permanent debt.
+
+### 3. Architecture
+
+Does the change fit the system's design?
+
+- Does it follow existing patterns or introduce a new one? If new, is it justified?
+- Does it maintain clean module boundaries?
+- Is there code duplication that should be shared?
+- Are dependencies flowing in the right direction (no circular dependencies)?
+- Is the abstraction level appropriate (not over-engineered, not too coupled)?
+- **Does this refactor reduce complexity or just relocate it?** Count the concepts a reader must hold to follow the change. If a "cleaner" version leaves that count unchanged, it isn't cleaner — prefer the restructuring that makes whole branches, modes, or layers disappear over one that re-centralizes the same logic. Prefer deleting an abstraction to polishing it.
+- **Is feature-specific logic leaking into a shared or general-purpose module?** Keep logic in its owning layer, reuse the existing canonical helper instead of a near-duplicate, and don't normalize architectural drift.
+- **Are type boundaries explicit?** Question gratuitous `any`/`unknown`/optional/casts and silent fallbacks that paper over an unclear invariant — making the boundary explicit often makes the surrounding control flow simpler.
+
+### 4. Security
+
+For detailed security guidance, see `security-and-hardening`. Does the change introduce vulnerabilities?
+
+- Is user input validated and sanitized?
+- Are secrets kept out of code, logs, and version control?
+- Is authentication/authorization checked where needed?
+- Are SQL queries parameterized (no string concatenation)?
+- Are outputs encoded to prevent XSS?
+- Are dependencies from trusted sources with no known vulnerabilities?
+- Is data from external sources (APIs, logs, user content, config files) treated as untrusted?
+- Are external data flows validated at system boundaries before use in logic or rendering?
+
+### 5. Performance
+
+For detailed profiling and optimization, see `performance-optimization`. Does the change introduce performance problems?
+
+- Any N+1 query patterns?
+- Any unbounded loops or unconstrained data fetching?
+- Any synchronous operations that should be async?
+- Any unnecessary re-renders in UI components?
+- Any missing pagination on list endpoints?
+- Any large objects created in hot paths?
+
+## Structural Remedies
+
+When you flag a structural problem, propose the move — not just the problem. A review that only says "this is complex" leaves the author guessing. Reach for a named restructuring:
+
+- **Replace a chain of conditionals** with a typed model or an explicit dispatcher.
+- **Collapse duplicate branches** into a single clearer flow.
+- **Separate orchestration from business logic** so each reads on its own.
+- **Move feature-specific logic** out of a shared module into the package that owns the concept.
+- **Reuse the canonical helper** instead of a bespoke near-duplicate.
+- **Make a type boundary explicit** so downstream branching disappears.
+- **Delete a pass-through wrapper** that adds indirection without clarifying the API.
+- **Extract a helper, or split a large file** into focused modules.
+
+Prefer the remedy that removes moving pieces over one that spreads the same complexity around.
+
+## Change Sizing
+
+Small, focused changes are easier to review, faster to merge, and safer to deploy. Target these sizes:
+
+```
+~100 lines changed   → Good. Reviewable in one sitting.
+~300 lines changed   → Acceptable if it's a single logical change.
+~1000 lines changed  → Too large. Split it.
+```
+
+**Watch file size, not just diff size.** A small diff can still push a file past a healthy boundary — around 1000 *total* lines in a single file (distinct from the ~1000 *changed*-lines threshold above) is a common inspection signal, not a hard cap. When a change materially grows an already-large file, ask whether to extract helpers, subcomponents, or modules *first*, before piling more on. Decompose, then add.
+
+**What counts as "one change":** A single self-contained modification that addresses one thing, includes related tests, and keeps the system functional after submission. One part of a feature — not the whole feature.
+
+**Splitting strategies when a change is too large:**
+
+| Strategy | How | When |
+|----------|-----|------|
+| **Stack** | Submit a small change, start the next one based on it | Sequential dependencies |
+| **By file group** | Separate changes for groups needing different reviewers | Cross-cutting concerns |
+| **Horizontal** | Create shared code/stubs first, then consumers | Layered architecture |
+| **Vertical** | Break into smaller full-stack slices of the feature | Feature work |
+
+**When large changes are acceptable:** Complete file deletions and automated refactoring where the reviewer only needs to verify intent, not every line.
+
+**Separate refactoring from feature work.** A change that refactors existing code and adds new behavior is two changes — submit them separately. Small cleanups (variable renaming) can be included at reviewer discretion.
+
+## Change Descriptions
+
+Every change needs a description that stands alone in version control history.
+
+**First line:** Short, imperative, standalone. "Delete the FizzBuzz RPC" not "Deleting the FizzBuzz RPC." Must be informative enough that someone searching history can understand the change without reading the diff.
+
+**Body:** What is changing and why. Include context, decisions, and reasoning not visible in the code itself. Link to bug numbers, benchmark results, or design docs where relevant. Acknowledge approach shortcomings when they exist.
+
+**Anti-patterns:** "Fix bug," "Fix build," "Add patch," "Moving code from A to B," "Phase 1," "Add convenience functions."
+
+## Review Process
+
+### Step 1: Understand the Context
+
+Before looking at code, understand the intent:
+
+```
+- What is this change trying to accomplish?
+- What spec or task does it implement?
+- What is the expected behavior change?
+```
+
+### Step 2: Review the Tests First
+
+Tests reveal intent and coverage:
+
+```
+- Do tests exist for the change?
+- Do they test behavior (not implementation details)?
+- Are edge cases covered?
+- Do tests have descriptive names?
+- Would the tests catch a regression if the code changed?
+```
+
+Answer the last question by experiment, not by reading. Invert one condition the change adds (drop a negation, swap `&&` for `||`), run the suite, then restore the file from a copy. A mutation that stays green is a finding: name the test case that is missing. For a project-wide mutation score, see `constraint-driven-development`.
+
+### Step 3: Review the Implementation
+
+Walk through the code with the five axes in mind:
+
+```
+For each file changed:
+1. Correctness: Does this code do what the test says it should?
+2. Readability: Can I understand this without help?
+3. Architecture: Does this fit the system?
+4. Security: Any vulnerabilities?
+5. Performance: Any bottlenecks?
+```
+
+### Step 4: Categorize Findings
+
+Label every comment with its severity so the author knows what's required vs optional:
+
+| Prefix | Meaning | Author Action |
+|--------|---------|---------------|
+| *(no prefix)* | Required change | Must address before merge |
+| **Critical:** | Blocks merge | Security vulnerability, data loss, broken functionality |
+| **Nit:** | Minor, optional | Author may ignore — formatting, style preferences |
+| **Optional:** / **Consider:** | Suggestion | Worth considering but not required |
+| **FYI** | Informational only | No action needed — context for future reference |
+
+This prevents authors from treating all feedback as mandatory and wasting time on optional suggestions.
+
+**Lead with what matters.** Order findings by leverage: correctness and security first, then structural regressions and missed simplifications, then everything else. Don't bury a real issue under cosmetic nits — a few high-conviction comments beat a long list. If you have one structural problem and ten nits, the structural problem *is* the review.
+
+### Step 5: Verify the Verification
+
+Check the author's verification story:
+
+```
+- What tests were run?
+- Did the build pass?
+- Was the change tested manually?
+- Are there screenshots for UI changes?
+- Is there a before/after comparison?
+```
+
+## Multi-Model Review Pattern
+
+Use different models for different review perspectives:
+
+```
+Model A writes the code
+    │
+    ▼
+Model B reviews for correctness and architecture
+    │
+    ▼
+Model A addresses the feedback
+    │
+    ▼
+Human makes the final call
+```
+
+This catches issues that a single model might miss — different models have different blind spots.
+
+**Example prompt for a review agent:**
+```
+Review this code change for correctness, security, and adherence to
+our project conventions. The spec says [X]. The change should [Y].
+Flag any issues as Critical, Required, Optional, or Nit.
+```
+
+## Dead Code Hygiene
+
+After any refactoring or implementation change, check for orphaned code:
+
+1. Identify code that is now unreachable or unused
+2. List it explicitly
+3. **Ask before deleting:** "Should I remove these now-unused elements: [list]?"
+
+Don't leave dead code lying around — it confuses future readers and agents. But don't silently delete things you're not sure about. When in doubt, ask.
+
+```
+DEAD CODE IDENTIFIED:
+- formatLegacyDate() in src/utils/date.ts — replaced by formatDate()
+- OldTaskCard component in src/components/ — replaced by TaskCard
+- LEGACY_API_URL constant in src/config.ts — no remaining references
+→ Safe to remove these?
+```
+
+## Review Speed
+
+Slow reviews block entire teams. The cost of context-switching to review is less than the waiting cost imposed on others.
+
+- **Respond within one business day** — this is the maximum, not the target
+- **Ideal cadence:** Respond shortly after a review request arrives, unless deep in focused coding. A typical change should complete multiple review rounds in a single day
+- **Prioritize fast individual responses** over quick final approval. Quick feedback reduces frustration even if multiple rounds are needed
+- **Large changes:** Ask the author to split them rather than reviewing one massive changeset
+
+## Handling Disagreements
+
+When resolving review disputes, apply this hierarchy:
+
+1. **Technical facts and data** override opinions and preferences
+2. **Style guides** are the absolute authority on style matters
+3. **Software design** must be evaluated on engineering principles, not personal preference
+4. **Codebase consistency** is acceptable if it doesn't degrade overall health
+
+**Don't accept "I'll clean it up later."** Experience shows deferred cleanup rarely happens. Require cleanup before submission unless it's a genuine emergency. If surrounding issues can't be addressed in this change, require filing a bug with self-assignment.
+
+## Honesty in Review
+
+When reviewing code — whether written by you, another agent, or a human:
+
+- **Don't rubber-stamp.** "LGTM" without evidence of review helps no one.
+- **Don't soften real issues.** "This might be a minor concern" when it's a bug that will hit production is dishonest.
+- **Quantify problems when possible.** "This N+1 query will add ~50ms per item in the list" is better than "this could be slow."
+- **Push back on approaches with clear problems.** Sycophancy is a failure mode in reviews. If the implementation has issues, say so directly and propose alternatives.
+- **Accept override gracefully.** If the author has full context and disagrees, defer to their judgment. Comment on code, not people — reframe personal critiques to focus on the code itself.
+
+## Dependency Discipline
+
+Part of code review is dependency review:
+
+**Before adding any dependency:**
+1. Does the existing stack solve this? (Often it does.)
+2. How large is the dependency? (Check bundle impact.)
+3. Is it actively maintained? (Check last commit, open issues.)
+4. Does it have known vulnerabilities? (`npm audit`)
+5. What's the license? (Must be compatible with the project.)
+
+**Rule:** Prefer standard library and existing utilities over new dependencies. Every dependency is a liability.
+
+**Upgrading an existing dependency** is a code change like any other, and the riskiest upgrades are the ones merged in bulk with a message like "bump deps." Review them with the same discipline:
+
+1. **Read the changelog, not just the version number.** Semver is a promise the maintainer may not have kept — a "patch" can carry a behavioral change. For a major bump, read the migration notes and find what breaks.
+2. **One dependency per change.** Upgrade and merge them individually (or in small related groups). When a bulk bump breaks the build, you've lost which package did it; a single-package change makes the cause obvious and the revert clean.
+3. **Let the tests decide.** The upgrade is verified by a green suite before *and* after, not by "it installed." If coverage around the dependency's behavior is thin, that gap is the real finding — add a test first.
+4. **Mind the transitive graph.** Most installed packages are ones nobody chose directly. Review the lockfile diff, not just `package.json`; a single direct bump can pull in dozens of indirect changes.
+5. **Keep the lockfile honest.** Commit it, review its diff, and never hand-edit it. The lockfile is the thing that actually pins what ships.
+
+For triaging `npm audit` findings and supply-chain risk (typosquatting, compromised maintainers), follow the `security-and-hardening` skill — this section covers the upgrade *workflow*, that one covers the security verdict.
+
+## The Review Checklist
+
+```markdown
+## Review: [PR/Change title]
+
+### Context
+- [ ] I understand what this change does and why
+
+### Correctness
+- [ ] Change matches spec/task requirements
+- [ ] Edge cases handled
+- [ ] Error paths handled
+- [ ] Tests cover the change adequately
+
+### Readability
+- [ ] Names are clear and consistent
+- [ ] Logic is straightforward
+- [ ] No unnecessary complexity
+
+### Architecture
+- [ ] Follows existing patterns
+- [ ] No unnecessary coupling or dependencies
+- [ ] Appropriate abstraction level
+- [ ] Refactors reduce complexity rather than relocate it
+- [ ] No feature logic in shared modules; file stays within a healthy size
+
+### Security
+- [ ] No secrets in code
+- [ ] Input validated at boundaries
+- [ ] No injection vulnerabilities
+- [ ] Auth checks in place
+- [ ] External data sources treated as untrusted
+
+### Performance
+- [ ] No N+1 patterns
+- [ ] No unbounded operations
+- [ ] Pagination on list endpoints
+
+### Verification
+- [ ] Tests pass
+- [ ] Build succeeds
+- [ ] Manual verification done (if applicable)
+
+### Verdict
+- [ ] **Approve** — Ready to merge
+- [ ] **Request changes** — Issues must be addressed
+```
+## See Also
+
+- For detailed security review guidance, see `../../references/security-checklist.md`
+- For performance review checks, see `../../references/performance-checklist.md`
+
+## Common Rationalizations
+
+| Rationalization | Reality |
+|---|---|
+| "It works, that's good enough" | Working code that's unreadable, insecure, or architecturally wrong creates debt that compounds. |
+| "I wrote it, so I know it's correct" | Authors are blind to their own assumptions. Every change benefits from another set of eyes. |
+| "We'll clean it up later" | Later never comes. The review is the quality gate — use it. Require cleanup before merge, not after. |
+| "AI-generated code is probably fine" | AI code needs more scrutiny, not less. It's confident and plausible, even when wrong. |
+| "The tests pass, so it's good" | Tests are necessary but not sufficient. They don't catch architecture problems, security issues, or readability concerns. |
+| "The refactor makes it cleaner" | Relocating complexity isn't reducing it. If the reader still holds the same number of concepts, the structure didn't improve — look for the version where branches disappear. |
+| "It's only a small addition to this file" | Small diffs still push files past a healthy size and bolt branches onto unrelated flows. Judge the resulting structure, not the diff size. |
+| "It's just a version bump" | A bump is a behavior change you didn't write. Read the changelog; semver doesn't guarantee no breakage. |
+| "I'll upgrade everything in one PR to save time" | A bulk bump that breaks the build hides which package did it. One dependency per change keeps the cause and the revert clean. |
+
+## Red Flags
+
+- PRs merged without any review
+- Review that only checks if tests pass (ignoring other axes)
+- "LGTM" without evidence of actual review
+- Security-sensitive changes without security-focused review
+- Large PRs that are "too big to review properly" (split them)
+- No regression tests with bug fix PRs
+- Review comments without severity labels — makes it unclear what's required vs optional
+- Accepting "I'll fix it later" — it never happens
+- A refactor that moves code around without reducing the number of concepts a reader must hold
+- A change that grows an already-large file instead of decomposing it
+- New conditionals scattered into unrelated code paths (a missing abstraction)
+- A bespoke helper that duplicates an existing canonical one, or feature logic placed in a shared module
+- A bulk "bump dependencies" PR with no changelog review and no per-package isolation
+- A lockfile change that's hand-edited, uncommitted, or merged without reviewing its diff
+
+## Verification
+
+After review is complete:
+
+- [ ] All Critical issues are resolved
+- [ ] All Required (no-prefix) changes are resolved or explicitly deferred with justification
+- [ ] Tests pass
+- [ ] Build succeeds
+- [ ] The verification story is documented (what changed, how it was verified)
+- [ ] Dependency upgrades were reviewed against their changelog, isolated per package, and verified by a green suite with the lockfile diff reviewed
+
+**Presumptive blockers:** surface and propose the simpler design for each of these; escalate to Required only when the change actively makes structure worse: a refactor that relocates complexity instead of reducing it; a change that pushes a file past the size boundary with no decomposition; feature logic added to a shared module; a near-duplicate of an existing canonical helper; a silent fallback that hides an unclear invariant.
+
+ succeeded in 0ms:
+     1	// Owner: Opus. Cadence, epochs, slot timers, cancellation, audio video-delay feed, trace and summary.
+     2	//
+     3	// Threading: all state lives on the serial `q` ("pipeline"). The only cross-queue state is `epoch` and the
+     4	// slot-timer table, guarded by `gate` (held for microseconds: epoch bump + invalidate + submit, or timer
+     5	// check + submit). Holding `gate` across presenter.submit makes "no stale predicted submit after a newer real"
+     6	// strict regardless of how the Presenter orders invalidate/submit internally.
+     7	//
+     8	// Strength: Motion has no strength setter in the frozen contract and computes alpha = slot.fraction * c.strength.
+     9	// The Pipeline therefore keeps the live strength itself and passes fraction = (k/f) * (strength / c.strength),
+    10	// so alpha = (k/f) * strength. The slot's due time is unaffected. If c.strength == 0 the multiplier is 0
+    11	// and [ ] cannot raise it (needs a Motion setter to fix).
+    12	import Dispatch
+    13	import CoreVideo
+    14	import Foundation
+    15	
+    16	// MARK: - Online cadence detector (port of research/probes/cadence_ref.py + a 1:1 lock for 30-slot input)
+    17	
+    18	struct Cadence {
+    19	    enum State: String { case unknown = "UNKNOWN", locked22 = "LOCKED_2_2", pass60 = "PASSTHROUGH_60", locked11 = "LOCKED_1_1" }
+    20	    enum Mode { case twoTwo, oneOne }      // 60-slot input (2:2 expected) or 30-slot input (1:1 expected)
+    21	    struct Flags: OptionSet {
+    22	        let rawValue: Int
+    23	        static let first = Flags(rawValue: 1), timeReset = Flags(rawValue: 2), gap = Flags(rawValue: 4)
+    24	        static let latePromotion = Flags(rawValue: 8), sceneCut = Flags(rawValue: 16), isStatic = Flags(rawValue: 32)
+    25	        static let phaseFlip = Flags(rawValue: 64), stateChange = Flags(rawValue: 128), phaseNew = Flags(rawValue: 256)
+    26	    }
+    27	    struct Step { var verdict: Verdict; var state: State; var from: State; var flags: Flags }
+    28	    struct Counters {
+    29	        var timeResets = 0, timestampAnomalies = 0, droppedSlots = 0, latePromotions = 0, midBandFrames = 0
+    30	        var sceneCuts = 0, staticFrames = 0, phaseFlips = 0, repeatedFrames = 0, stateChanges = 0, phaseNew = 0
+    31	    }
+    32	
+    33	    // cadence_ref PARAMS (starting values, not fitted on real capture yet)
+    34	    static let tFloor = 0.02, kLo = 2.0, kMotion = 0.5, rBoot = 4.0, cutAbs = 20.0, cutK = 4.0
+    35	    static let lockRun = 8, passWindow = 12, passNew = 10, passExitDups = 4, maxViolations = 6, staticRun = 5
+    36	    static let resetGap = 0.5
+    37	    // 1:1 additions: bootstrap dup also needs d <= boot11Max (no alternation to lean on); unlock when more than
+    38	    // multi11Max of the last 8 distinct intervals spanned more than one slot.
+    39	    static let boot11Max = 1.0, multi11Max = 2
+    40	    // LOCKED_2_2 low-motion rule (lead, fix round 1): at the expected-new phase a frame whose MAD exceeds
+    41	    // dupK x median(dup-phase MAD) + dupAdd is distinct, even if the global noise floor calls it LOW.
+    42	    static let dupK = 2.0, dupAdd = 0.3
+    43	    static let modeSplit = 0.025           // slot interval below this = 60-slot input
+    44	    static let initialPeriod = 2 * 1001.0 / 60000
+    45	
+    46	    private(set) var state = State.unknown
+    47	    private(set) var mode = Mode.twoTwo
+    48	    private(set) var period = Cadence.initialPeriod
+    49	    private(set) var c = Counters()
+    50	    private var slotIv = MedianRing(16)    // raw delivered intervals -> capture slot length
+    51	    private var periodIv = MedianRing(8)   // valid distinct-arrival intervals -> game frame period
+    52	    private var dupPhase = MedianRing(16)  // MAD of duplicates at the expected-duplicate phase while LOCKED_2_2
+    53	    private var noiseMean = 0.0, noiseDev = 0.0, noiseN = 0
+    54	    private var motion = 0.0, motionN = 0
+    55	    private var prevT: Double? = nil, prevD: Double? = nil
+    56	    private var lastNewT = 0.0
+    57	    private var slots = 0                  // capture slots since the last distinct verdict
+    58	    private var lastNew = true, prevMidDup = false
+    59	    private var altRun = 0, dupRun = 0, run11 = 0
+    60	    private var win = BitRing(32)          // (new, violation) for 2:2
+    61	    private var win11 = BitRing(8)         // "multi-slot interval" for 1:1
+    62	
+    63	    private(set) var slot = 1001.0 / 60000   // capture slot length (median of recent delivered intervals)
+    64	
+    65	    func thresholds() -> (lo: Double, hi: Double)? {
+    66	        guard noiseN >= 8 else { return nil }
+    67	        let lo = max(Self.tFloor, Self.kLo * (noiseMean + 4 * noiseDev))
+    68	        return (lo, max(2 * lo, motionN >= 4 ? Self.kMotion * motion : 0))
+    69	    }
+    70	
+    71	    /// Verify failed: drop the lock so generation needs a fresh lock.
+    72	    mutating func dropLock() { var f = Flags(); enter(.unknown, &f) }
+    73	
+    74	    /// One delivered frame: host arrival t (s) and luma MAD d vs the previous delivered frame.
+    75	    mutating func step(_ t: Double, _ d: Double) -> Step {
+    76	        var fl = Flags()
+    77	        let from = state
+    78	        guard let pt = prevT else {
+    79	            prevT = t; lastNewT = t; slots = 0; prevD = nil
+    80	            return Step(verdict: Verdict(distinct: true, locked: false, cut: false, period: period), state: state, from: from, flags: [.first])
+    81	        }
+    82	        let dt = t - pt
+    83	        prevT = t
+    84	        if dt > 0 && dt <= Self.resetGap { slotIv.push(dt); slot = slotIv.median() ?? slot }
+    85	        let s = slot
+    86	        let m: Mode = s < Self.modeSplit ? .twoTwo : .oneOne
+    87	        if m != mode { mode = m; enter(.unknown, &fl) }
+    88	
+    89	        var n = 1
+    90	        if dt > Self.resetGap {
+    91	            c.timeResets += 1; fl.insert(.timeReset); enter(.unknown, &fl)
+    92	        } else if dt <= 0.5 * s {
+    93	            c.timestampAnomalies += 1
+    94	        } else {
+    95	            n = max(1, Int((dt / s).rounded()))
+    96	            if n > 1 { c.droppedSlots += n - 1; fl.insert(.gap) }
+    97	        }
+    98	        slots += n
+    99	        let expectNew = slots % 2 == 0
+   100	
+   101	        enum Band { case low, mid, high }
+   102	        let band: Band
+   103	        if d <= Self.tFloor { band = .low }
+   104	        else if let th = thresholds() { band = d <= th.lo ? .low : d >= th.hi ? .high : .mid }
+   105	        else if let p = prevD, d * Self.rBoot <= p, mode == .twoTwo || d <= Self.boot11Max { band = .low }
+   106	        else { band = .high }
+   107	
+   108	        var new: Bool, promoted = false
+   109	        if mode == .twoTwo {
+   110	            switch band {
+   111	            case .high: new = true
+   112	            case .low:
+   113	                new = false
+   114	                if state == .locked22 && expectNew && n == 1 && dupPhase.count >= 4, let m = dupPhase.median(),
+   115	                   d > Self.dupK * m + Self.dupAdd {
+   116	                    new = true; c.phaseNew += 1; fl.insert(.phaseNew)
+   117	                } else if state == .locked22 && prevMidDup && expectNew && n == 1 {
+   118	                    new = true; promoted = true; c.latePromotions += 1; fl.insert(.latePromotion)
+   119	                }
+   120	            case .mid:
+   121	                c.midBandFrames += 1
+   122	                new = state == .locked22 ? expectNew : true
+   123	            }
+   124	        } else {
+   125	            new = band != .low
+   126	            if band == .mid { c.midBandFrames += 1 }
+   127	        }
+   128	        prevMidDup = band == .mid && !new
+   129	
+   130	        let dupPhaseFrame = state == .locked22 && !expectNew && !new && n == 1
+   131	        if dupPhaseFrame { dupPhase.push(d) }
+   132	        // noise floor learns from clear duplicates only (while LOCKED_2_2: only at the duplicate phase)
+   133	        if !new && band == .low && n == 1 && (state != .locked22 || dupPhaseFrame) {
+   134	            noiseN += 1
+   135	            let a = 1 / Double(min(noiseN, 32))
+   136	            noiseMean += (d - noiseMean) * a
+   137	            noiseDev += (abs(d - noiseMean) - noiseDev) * a
+   138	        }
+   139	        if new && !promoted && n == 1 {
+   140	            if band == .high && motionN >= 4 && d >= max(Self.cutAbs, Self.cutK * motion) {
+   141	                c.sceneCuts += 1; fl.insert(.sceneCut)    // not fed into motion
+   142	            } else {
+   143	                motionN += 1
+   144	                motion += (d - motion) / Double(min(motionN, 16))
+   145	            }
+   146	        }
+   147	
+   148	        dupRun = new ? 0 : dupRun + 1
+   149	        let isStatic = dupRun >= Self.staticRun
+   150	        if isStatic { c.staticFrames += 1; fl.insert(.isStatic) }
+   151	        if mode == .twoTwo {
+   152	            let violation = n == 1 && new == lastNew      // 2:2 means verdicts alternate
+   153	            if state == .locked22 && n == 1 && !isStatic {
+   154	                if new && !expectNew && !promoted { c.phaseFlips += 1; fl.insert(.phaseFlip) }
+   155	                else if !new && expectNew { c.repeatedFrames += 1 }
+   156	            }
+   157	            altRun = n == 1 && !violation ? altRun + 1 : 0
+   158	            win.push(new, violation && !isStatic)
+   159	        }
+   160	        let slotsAtNew = slots
+   161	        if new {
+   162	            let expected = mode == .twoTwo ? 2 : 1
+   163	            if slotsAtNew == expected && !fl.contains(.timeReset) {
+   164	                periodIv.push(t - lastNewT)
+   165	                period = periodIv.median() ?? period
+   166	            }
+   167	            lastNewT = t
+   168	            slots = 0
+   169	        }
+   170	        lastNew = new; prevD = d
+   171	
+   172	        if !isStatic {                                    // a static screen freezes the state
+   173	            if mode == .twoTwo {
+   174	                let full = win.count >= Self.passWindow
+   175	                let news = win.countA(last: Self.passWindow)
+   176	                let fewNew = full && news <= Self.passWindow - Self.passExitDups
+   177	                switch state {
+   178	                case .unknown:
+   179	                    if altRun >= Self.lockRun { enter(.locked22, &fl) }
+   180	                    else if full && news >= Self.passNew { enter(.pass60, &fl) }
+   181	                case .locked22:
+   182	                    if full && news >= Self.passNew { enter(.pass60, &fl) }
+   183	                    else if fewNew && win.countB(last: win.count) >= Self.maxViolations { enter(.unknown, &fl) }
+   184	                case .pass60:
+   185	                    if fewNew { enter(.unknown, &fl) }
+   186	                case .locked11:
+   187	                    enter(.unknown, &fl)
+   188	                }
+   189	            } else if new {
+   190	                let single = slotsAtNew == 1
+   191	                win11.push(!single, false)
+   192	                run11 = single ? run11 + 1 : 0
+   193	                switch state {
+   194	                case .unknown: if run11 >= Self.lockRun { enter(.locked11, &fl) }
+   195	                case .locked11: if win11.countA(last: 8) > Self.multi11Max { enter(.unknown, &fl) }
+   196	                default: enter(.unknown, &fl)
+   197	                }
+   198	            }
+   199	        }
+   200	        let locked = state == .locked22 || state == .locked11
+   201	        return Step(verdict: Verdict(distinct: new, locked: locked, cut: fl.contains(.sceneCut), period: period),
+   202	                    state: state, from: from, flags: fl)
+   203	    }
+   204	
+   205	    private mutating func enter(_ s: State, _ fl: inout Flags) {
+   206	        if s != state { fl.insert(.stateChange); c.stateChanges += 1; state = s }
+   207	        win.clear(); win11.clear(); altRun = 0; run11 = 0
+   208	    }
+   209	}
+   210	
+   211	/// Fixed-capacity ring of two flags per entry; no allocation after init.
+   212	struct BitRing {
+   213	    private var a: [UInt8]
+   214	    private var head = 0
+   215	    private(set) var count = 0
+   216	    init(_ cap: Int) { a = Array(repeating: 0, count: cap) }
+   217	    mutating func push(_ x: Bool, _ y: Bool) {
+   218	        a[(head + count) % a.count] = (x ? 1 : 0) | (y ? 2 : 0)
+   219	        if count < a.count { count += 1 } else { head = (head + 1) % a.count }
+   220	    }
+   221	    mutating func clear() { head = 0; count = 0 }
+   222	    private func tally(_ bit: UInt8, _ k: Int) -> Int {
+   223	        var n = 0
+   224	        for i in max(0, count - k)..<count where a[(head + i) % a.count] & bit != 0 { n += 1 }
+   225	        return n
+   226	    }
+   227	    func countA(last k: Int) -> Int { tally(1, k) }
+   228	    func countB(last k: Int) -> Int { tally(2, k) }
+   229	}
+   230	
+   231	/// Fixed-capacity ring of doubles with an allocation-free median (insertion sort into a preallocated scratch).
+   232	struct MedianRing {
+   233	    private var buf: [Double], scratch: [Double]
+   234	    private var head = 0
+   235	    private(set) var count = 0
+   236	    init(_ cap: Int) { buf = Array(repeating: 0, count: cap); scratch = buf }
+   237	    mutating func push(_ v: Double) {
+   238	        buf[(head + count) % buf.count] = v
+   239	        if count < buf.count { count += 1 } else { head = (head + 1) % buf.count }
+   240	    }
+   241	    mutating func median() -> Double? {
+   242	        guard count > 0 else { return nil }
+   243	        for i in 0..<count {
+   244	            let v = buf[(head + i) % buf.count]
+   245	            var j = i
+   246	            while j > 0 && scratch[j - 1] > v { scratch[j] = scratch[j - 1]; j -= 1 }
+   247	            scratch[j] = v
+   248	        }
+   249	        return count % 2 == 1 ? scratch[count / 2] : (scratch[count / 2 - 1] + scratch[count / 2]) / 2
+   250	    }
+   251	    var values: [Double] { (0..<count).map { buf[(head + $0) % buf.count] } }   // summary only
+   252	}
+   253	
+   254	// MARK: - Pipeline
+   255	
+   256	final class Pipeline: @unchecked Sendable {
+   257	    private let c: Config
+   258	    private let video: Video, motion: Motion, presenter: Presenter, stream: StreamOut?, audio: AudioOut?, log: Trace
+   259	    private let q = DispatchQueue(label: "pipeline", qos: .userInteractive)
+   260	    private let timerQ = DispatchQueue(label: "pipeline.slots", qos: .userInteractive)
+   261	
+   262	    private struct Stats {
+   263	        var delivered = 0, distinct = 0, duplicates = 0, dupShown = 0, dupHeld = 0, cuts = 0, lockGains = 0, lockLosses = 0
+   264	        var predictCalls = 0, slotsRequested = 0, ready = 0, armed = 0
+   265	        var missLate = 0, missNotReady = 0, missNoTimer = 0, notPresented = 0, superseded = 0, staleReady = 0, evicted = 0
+   266	        var suppressions = 0, restores = 0, faults = 0, motionHold = 0, otherEnd = 0
+   267	        var skipUnlocked = 0, skipCut = 0, skipGap = 0, skipSuppressed = 0, skipNoPrev = 0
+   268	        var realShown = 0, predShown = 0, noPresentedTime = 0
+   269	    }
+   270	    /// One prediction slot from request to its single trace row. pending: asked Motion; armed: timer set;
+   271	    /// submitted: handed to the Presenter; done: row written.
+   272	    private enum SlotState { case pending, armed, submitted, done }
+   273	    private struct SlotRec {
+   274	        var epoch: UInt64 = 0, srcID: UInt64 = 0
+   275	        var arrival = 0.0, period = 0.0, fraction = 0.0, due = 0.0, alpha = 0.0, ready = 0.0, motionMs = 0.0
+   276	        var state = SlotState.done
+   277	    }
+   278	    private final class SlotTimer {
+   279	        let source: DispatchSourceTimer; var pic: Picture?; var rec = 0
+   280	        init(_ s: DispatchSourceTimer) { source = s }
+   281	    }
+   282	
+   283	    // q state
+   284	    private var det = Cadence()
+   285	    private var prevDistinct: Frame?
+   286	    private var lastReal: Picture?            // one retained reference, for R / gen-off restore
+   287	    private var restoredEpoch: UInt64 = 0, restoredID: UInt64 = .max
+   288	    private var genOn: Bool
+   289	    private var factor: Int
+   290	    private var strength: Double
+   291	    private var trimMs: Double
+   292	    private var suppressedUntil = -Double.infinity
+   293	    private var generatedForPrev = false
+   294	    private var stopped = false
+   295	    private var recs = [SlotRec](repeating: SlotRec(), count: 64)
+   296	    private var recNext = 0
+   297	    private var cur: [Int] = []               // slot records of the current generation epoch
+   298	    private var slotEpoch: UInt64 = 0         // epoch for which predict() was last issued
+   299	    private var motionBase: [String: Int] = [:]  // Motion.stats when predict() was issued
+   300	    private var epochArrival = 0.0            // arrival of the current epoch's distinct frame
+   301	    private var st = Stats()
+   302	    private var ptsIDs = [UInt64](repeating: .max, count: 64), ptsVals = [Double](repeating: 0, count: 64)
+   303	    private var vRing = MedianRing(32)
+   304	    private var lastVTime = 0.0
+   305	    private var latReal = MedianRing(8192), latPred = MedianRing(8192), latePred = MedianRing(8192)
+   306	
+   307	    // gate state (shared with timerQ)
+   308	    private let gate = NSLock()
+   309	    private var epoch: UInt64 = 0
+   310	    private var timers: [SlotTimer] = []
+   311	    private var predSubmitted = 0, timerStale = 0
+   312	
+   313	    init(_ c: Config, video: Video, motion: Motion, present: Presenter, stream: StreamOut?, audio: AudioOut?, log: Trace) {
+   314	        self.c = c; self.video = video; self.motion = motion; self.presenter = present
+   315	        self.stream = stream; self.audio = audio; self.log = log
+   316	        genOn = c.gen > 1
+   317	        factor = c.gen > 1 ? c.gen : 2
+   318	        strength = c.strength
+   319	        trimMs = c.audioTrimMs
+   320	        cur.reserveCapacity(4)
+   321	        for i in 0..<8 {
+   322	            let t = DispatchSource.makeTimerSource(flags: .strict, queue: timerQ)
+   323	            t.setEventHandler { [weak self] in self?.fire(i) }
+   324	            t.resume()
+   325	            timers.append(SlotTimer(t))
+   326	        }
+   327	    }
+   328	
+   329	    // MARK: inputs
+   330	
+   331	    func ingest(_ f: Frame) {
+   332	        video.prepare(f) { [weak self] pic, mad in
+   333	            guard let self else { pic.lease.release(); return }
+   334	            self.q.async { self.onPrepared(f, pic, mad) }
+   335	        }
+   336	    }
+   337	
+   338	    func ingestAudio(_ a: AudioChunk) { audio?.push(a) }
+   339	
+   340	    func apply(_ a: Action) {
+   341	        if case .quit = a { stop(); return }
+   342	        q.async { [self] in
+   343	            switch a {
+   344	            case .toggleGen: genOn.toggle(); if !genOn { restoreReal() }
+   345	            case .setFactor(let n):
+   346	                if n == 1 { genOn = false; restoreReal() } else if n == 2 || n == 4 { factor = n; genOn = true }
+   347	            case .strength(let d): strength = min(2, max(0, strength + d))
+   348	            case .realOnly: genOn = false; restoreReal()
+   349	            case .toggleSync, .toggleHUD: presenter.apply(a)
+   350	            case .audioTrim(let ms): trimMs += ms; audio?.trim(ms / 1000)
+
+exec
+/bin/zsh -lc "rg -n 'replay|trace.csv|stale|eligible|p99|underrun' Player/Sources/Tests.swift" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'nl -ba Player/Sources/Pipeline.swift | tail -n +351' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+1:// Tests.swift (owner: Sonnet). `PS5Player --test unit|quality|replay|soak|colourcheck [options]`.
+47:        case "replay": ok = try replay(c)
+50:        default: throw PlayerError.usage("unknown test '\(name)' (noop, unit, quality, replay, soak, colourcheck)")
+74:        t("Tests.trace-parse (replay's reading of the production Trace CSV)", traceParseSelftest)
+133:                    line(.real, 2, 0, presented: 1.120),                          // an epoch-2 present after epoch 3: one stale present
+141:        let ok = t.slots == 4 && t.holds == 1 && t.shown == 2 && t.misses == ["late,not ready": 1] && t.stale == 1 && abs((t.lateness.max() ?? 0) - 0.0033) < 1e-6
+142:        if !ok { print("  got slots \(t.slots) holds \(t.holds) shown \(t.shown) misses \(t.misses) stale \(t.stale) lateness \(t.lateness)") }
+185:            try tr.write(toFile: "\(dir)/diff_trace.csv", atomically: true, encoding: .utf8)
+275:        rep.add("forecastSync wall time per call (includes GPU wait, excludes readback): p50 \(fmt(pct(msv, 0.5), 2)) ms, p99 \(fmt(pct(msv, 0.99), 2)) ms, max \(fmt(msv.max() ?? 0, 2)) ms")
+372:    // MARK: - replay
+377:        var realShown = 0, predShown = 0, noPresentedTime = 0, stale = 0
+381:        var source = "", videoDropped = 0, underruns = 0
+386:    private static func replay(_ c: Config) throws -> Bool {
+389:        print("replay: clip \(path), pace \(c.pace.rawValue), \(fmt(seconds, 0)) s per run, gen \(c.gen) then gen 1, syphon \(c.syphon ? "on" : "off"), gpu-load \(c.gpuLoad ? "on (4 ms busy / 2 ms idle)" : "off"), loop \(c.loop)")
+392:        let on = try replayOnce(cc, label: "gen\(c.gen)", seconds: seconds, loop: c.loop, dir: "\(c.out)/replay/gen\(c.gen)", sampler: nil)
+397:            off = try replayOnce(cc, label: "gen1", seconds: seconds, loop: c.loop, dir: "\(c.out)/replay/gen1", sampler: nil)
+406:            bar(r.stale == 0, "[\(r.label)] zero stale commits (older epoch presented after a newer one): \(r.stale)")
+416:                    bar(denom > 0 && rate >= 99, "[\(r.label)] predicted slots shown on time: \(onTime) of \(denom) eligible (\(fmt(rate, 2))%, bar >= 99%; on time = presented - due <= \(fmt(limit * 1000, 2)) ms = 1 refresh at \(fmt(r.hz, 0)) Hz + 1.5 ms); \(denom - t.shown) never presented")
+426:            let p99On = pct(on.realLat, 0.99) * 1000, p99Off = pct(off.realLat, 0.99) * 1000
+428:            print("real arrival->presented p50/p99 ms: gen \(c.gen): \(fmt(pct(on.realLat, 0.5) * 1000, 2))/\(fmt(p99On, 2)); gen 1 (R): \(fmt(pct(off.realLat, 0.5) * 1000, 2))/\(fmt(p99Off, 2))")
+429:            bar(p99On - p99Off <= refresh, "real-frame p99 regression vs gen 1 = \(fmt(p99On - p99Off, 2)) ms (bar <= 1 built-in refresh = \(fmt(refresh, 2)) ms)")
+437:    private static func replayOnce(_ c: Config, label: String, seconds: Double, loop: Bool, dir: String, sampleEvery: Double = 0,
+442:        let tracePath = "\(dir)/trace.csv"
+470:        r.source = source.stats; r.videoDropped = video.dropped; r.underruns = audio?.underruns ?? 0
+478:        r.noPresentedTime = m.noPresented; r.stale = m.stale; r.predPresented = m.predPresented; r.predDue = m.predDue; r.hz = cfg.hz
+487:        print("Video drops: \(r.videoDropped); audio underruns: \(r.underruns); RSS \(fmt(r.rssMiB, 0)) MiB")
+492:        print("real arrival->presented ms: p50 \(fmt(pct(r.realLat, 0.5) * 1000, 2)) p99 \(fmt(pct(r.realLat, 0.99) * 1000, 2)) p99.9 \(fmt(pct(r.realLat, 0.999) * 1000, 2)) max \(fmt((r.realLat.max() ?? .nan) * 1000, 2)) (n=\(r.realLat.count))")
+493:        print("predicted presented minus due ms: p50 \(fmt(pct(r.predLate, 0.5) * 1000, 2)) p99 \(fmt(pct(r.predLate, 0.99) * 1000, 2)) max \(fmt((r.predLate.max() ?? .nan) * 1000, 2)) (n=\(r.predLate.count))")
+498:            print("  presented - due ms: p50 \(fmt(pct(t.lateness, 0.5) * 1000, 2)) p99 \(fmt(pct(t.lateness, 0.99) * 1000, 2)) max \(fmt((t.lateness.max() ?? .nan) * 1000, 2)) (n=\(t.lateness.count)); commit - due ms: p50 \(fmt(pct(t.commitLate, 0.5) * 1000, 2)) p99 \(fmt(pct(t.commitLate, 0.99) * 1000, 2)) (n=\(t.commitLate.count)); drawable_wait ms: p50 \(fmt(pct(t.drawableWait, 0.5) * 1000, 2)) p99 \(fmt(pct(t.drawableWait, 0.99) * 1000, 2)) (n=\(t.drawableWait.count)); stale presents by trace order: \(t.stale) (cross-check, not a bar)")
+526:        let r = try replayOnce(cc, label: "soak", seconds: seconds, loop: true, dir: "\(c.out)/soak", sampleEvery: every) { t, pipe in
+565:        bar(r.stale == 0, "zero stale commits over the whole soak: \(r.stale)")
+566:        print("info  audio underruns: \(r.underruns) (spec wants zero with real audio; the test clips carry none), Video drops \(r.videoDropped)")
+1155:// MARK: - replay support
+1162:    private var maxEpoch: UInt64 = 0, stale = 0, realShown = 0, predShown = 0, noPresented = 0
+1167:        if p.epoch < maxEpoch { stale += 1 } else { maxEpoch = p.epoch }
+1173:    func snapshot() -> (stale: Int, realShown: Int, predShown: Int, noPresented: Int, realLat: [Double], predLate: [Double], predPresented: [Double], predDue: [Double]) {
+1175:        return (stale, realShown, predShown, noPresented, realLat, predLate, predPresented, predDue)
+1180:    var slots = 0, holds = 0, shown = 0, stale = 0
+1225:        for (_, e) in presents.sorted(by: { $0.0 < $1.0 }) { if e < maxE { t.stale += 1 } else { maxE = e } }
+
+ succeeded in 0ms:
+   351	            case .quit: break
+   352	            }
+   353	        }
+   354	    }
+   355	
+   356	    func stop() {
+   357	        q.sync {
+   358	            guard !stopped else { return }
+   359	            stopped = true
+   360	            gate.lock()
+   361	            epoch += 1
+   362	            cancelArmedLocked()
+   363	            gate.unlock()
+   364	            for t in timers { t.source.cancel() }
+   365	            for i in recs.indices where recs[i].state != .done { finish(i, "stopped") }   // one row per slot, even at exit
+   366	            lastReal?.lease.release(); lastReal = nil
+   367	            prevDistinct = nil
+   368	            cur.removeAll(keepingCapacity: true)
+   369	        }
+   370	    }
+   371	
+   372	    /// Capture fault (LiveSource.onFault via Main): drop all in-flight work and history; the cadence detector
+   373	    /// restarts cold, so the next delivered frame goes through as a distinct real.
+   374	    func sourceFault(_ reason: String) {
+   375	        q.async { [self] in
+   376	            guard !stopped else { return }
+   377	            gate.lock()
+   378	            epoch += 1
+   379	            cancelArmedLocked()
+   380	            presenter.invalidate(epoch)
+   381	            motion.invalidate(epoch)
+   382	            gate.unlock()
+   383	            endSlots(hostNow())
+   384	            prevDistinct = nil
+   385	            lastReal?.lease.release(); lastReal = nil
+   386	            det = Cadence()
+   387	            generatedForPrev = false
+   388	            st.faults += 1
+   389	            var e = Event(epoch: epoch); e.arrival = hostNow(); e.missReason = "source fault: \(reason)"
+   390	            log.record(e)
+   391	        }
+   392	    }
+   393	
+   394	    /// Presenter `shown` target. Does not own a reference: reads fields only.
+   395	    func shown(_ p: Picture, _ presented: Double?) {
+   396	        let kind = p.kind, ep = p.epoch, id = p.id, arrival = p.arrival, due = p.due, ready = p.ready
+   397	        let fraction = p.fraction, alpha = p.alpha
+   398	        let ci = presenter.commitInfo(epoch: ep, id: id, fraction: fraction)   // lead: commit time + drawable wait from the Presenter
+   399	        q.async { [self] in
+   400	            if kind == .real { st.realShown += 1 } else { st.predShown += 1 }
+   401	            if presented == nil { st.noPresentedTime += 1 }
+   402	            if kind == .predicted {
+   403	                // The slot's single trace row (fraction = k/f as requested, not Motion's strength-scaled value).
+   404	                if let i = findRec(ep, due) { finish(i, presented == nil ? "no presentedTime" : "", presented: presented, commit: ci) }
+   405	                if let pr = presented { latPred.push(pr - arrival); latePred.push(pr - due) }
+   406	                return
+   407	            }
+   408	            var e = Event(srcID: id, arrival: arrival, epoch: ep, kind: kind, fraction: fraction, alpha: alpha, due: due, ready: ready)
+   409	            e.presented = presented
+   410	            if let ci { e.commit = ci.commit; e.drawableWait = ci.drawableWait }
+   411	            e.audioTrimMs = trimMs
+   412	            log.record(e)
+   413	            guard let pr = presented, !(ep == restoredEpoch && id == restoredID) else { return }   // a restore re-shows an old frame
+   414	            latReal.push(pr - arrival)
+   415	            let k = Int(id % 64)
+   416	            if ptsIDs[k] == id, ptsVals[k].isFinite { vRing.push(pr - ptsVals[k]) }
+   417	            let now = hostNow()
+   418	            if now - lastVTime >= 0.5, vRing.count >= 3, let v = vRing.median() {
+   419	                lastVTime = now
+   420	                audio?.setVideoDelay(v)
+   421	            }
+   422	        }
+   423	    }
+   424	
+   425	    // MARK: real frames
+   426	
+   427	    private func onPrepared(_ f: Frame, _ pic: Picture, _ mad: Double) {
+   428	        if stopped { pic.lease.release(); return }
+   429	        let s = det.step(f.arrival, mad)
+   430	        let v = s.verdict
+   431	        st.delivered += 1
+   432	        if st.delivered == 1 { motion.prewarm(width: CVPixelBufferGetWidth(f.image), height: CVPixelBufferGetHeight(f.image)) }  // lead integration
+   433	        if s.flags.contains(.stateChange) { traceLock(s, f) }
+   434	        if v.cut { st.cuts += 1 }
+   435	        let now = hostNow()
+   436	        sweep(now)
+   437	        var ev = Event(srcID: f.id, pts: f.pts, arrival: f.arrival, distinct: v.distinct, locked: v.locked, cut: v.cut,
+   438	                       period: v.period, epoch: epoch, kind: .real, due: f.arrival, ready: pic.ready)
+   439	        ev.audioTrimMs = trimMs
+   440	        ev.audioUnderruns = audio?.underruns ?? 0
+   441	        let k = Int(f.id % 64)
+   442	        guard v.distinct else {
+   443	            st.duplicates += 1
+   444	            // A duplicate is skipped only inside an epoch we predicted for, before its period ends (the 2:2 midpoint
+   445	            // the prediction replaces). Otherwise it is shown as a real picture of the same epoch: no frame the
+   446	            // detector misjudges as a duplicate is ever lost, and Syphon keeps capture rate.
+   447	            let held = slotEpoch == epoch && f.arrival < epochArrival + v.period - 0.25 * det.slot
+   448	            if held {
+   449	                st.dupHeld += 1
+   450	                pic.lease.release()
+   451	            } else {
+   452	                st.dupShown += 1
+   453	                var p = pic
+   454	                p.due = f.arrival
+   455	                gate.lock()
+   456	                p.epoch = epoch
+   457	                p.lease.retain()
+   458	                presenter.submit(p)
+   459	                gate.unlock()
+   460	                stream?.publish(p)
+   461	                lastReal?.lease.release()
+   462	                lastReal = p
+   463	                ptsIDs[k] = f.id; ptsVals[k] = f.pts
+   464	            }
+   465	            log.record(ev)
+   466	            return
+   467	        }
+   468	        st.distinct += 1
+   469	
+   470	        // Real wins: new epoch, invalidate older work, show B now.
+   471	        var p = pic
+   472	        p.due = f.arrival
+   473	        gate.lock()
+   474	        epoch += 1
+   475	        cancelArmedLocked()
+   476	        presenter.invalidate(epoch)      // lead fix: Presenter drops epochs below the value passed
+   477	        motion.invalidate(epoch)         // lead integration: Motion skips slots of older epochs
+   478	        p.epoch = epoch
+   479	        p.lease.retain()                 // our lastReal reference
+   480	        presenter.submit(p)              // consumes the callback's reference
+   481	        gate.unlock()
+   482	        stream?.publish(p)
+   483	        lastReal?.lease.release()
+   484	        lastReal = p
+   485	        epochArrival = f.arrival
+   486	        endSlots(now)
+   487	        ptsIDs[k] = f.id; ptsVals[k] = f.pts
+   488	        ev.epoch = epoch
+   489	        log.record(ev)
+   490	
+   491	        // Verify the previous pair's full-step forecast against this C.
+   492	        if let ok = motion.verify(f), !ok, c.verify, generatedForPrev, now >= suppressedUntil {
+   493	            suppressedUntil = now + 1
+   494	            st.suppressions += 1
+   495	            let from = det.state
+   496	            det.dropLock()
+   497	            if from != det.state { st.lockLosses += 1 }
+   498	            var e = Event(srcID: f.id, arrival: f.arrival, epoch: epoch); e.missReason = "suppress 1s (verify)"
+   499	            log.record(e)
+   500	        }
+   501	
+   502	        let gap = prevDistinct.map { f.arrival - $0.arrival }
+   503	        let suppressed = now < suppressedUntil
+   504	        generatedForPrev = false
+   505	        if Self.shouldGenerate(v, gap: gap, factor: factor, enabled: genOn, suppressed: suppressed), let a = prevDistinct {
+   506	            let fN = Double(factor)
+   507	            let mult = c.strength > 0 ? strength / c.strength : 0
+   508	            var slots: [(fraction: Double, due: Double)] = []
+   509	            slots.reserveCapacity(factor - 1)
+   510	            for k in 1..<factor {
+   511	                let fr = Double(k) / fN, due = f.arrival + Double(k) * v.period / fN
+   512	                slots.append((fr * mult, due))
+   513	                let i = newRec()
+   514	                recs[i] = SlotRec(epoch: epoch, srcID: f.id, arrival: f.arrival, period: v.period, fraction: fr, due: due, state: .pending)
+   515	                cur.append(i)
+   516	            }
+   517	            slotEpoch = epoch
+   518	            motionBase = motion.stats
+   519	            st.predictCalls += 1; st.slotsRequested += factor - 1
+   520	            generatedForPrev = true
+   521	            motion.predict(a, f, epoch: epoch, slots: slots) { [weak self] pic in
+   522	                guard let self else { pic.lease.release(); return }
+   523	                self.q.async { self.onReady(pic) }
+   524	            }
+   525	        } else if genOn && factor > 1 {
+   526	            if !v.locked { st.skipUnlocked += 1 }
+   527	            else if v.cut { st.skipCut += 1 }
+   528	            else if suppressed { st.skipSuppressed += 1 }
+   529	            else if gap == nil { st.skipNoPrev += 1 }
+   530	            else { st.skipGap += 1 }
+   531	        }
+   532	        prevDistinct = f
+   533	    }
+   534	
+   535	    /// Generation gate for distinct frame B with arrival gap A->B. Pure: used by the pipeline and the selftest.
+   536	    static func shouldGenerate(_ v: Verdict, gap: Double?, factor: Int, enabled: Bool, suppressed: Bool) -> Bool {
+   537	        guard enabled, factor == 2 || factor == 4, v.distinct, v.locked, !v.cut, !suppressed, let g = gap else { return false }
+   538	        return abs(g - v.period) <= 0.25 * v.period
+   539	    }
+   540	
+   541	    // MARK: predicted frames
+   542	
+   543	    private func onReady(_ p: Picture) {
+   544	        guard !stopped, p.epoch == epoch, p.epoch == slotEpoch, let i = findRec(p.epoch, p.due), recs[i].state == .pending else {
+   545	            st.staleReady += 1; p.lease.release(); return    // its slot row was already written (not ready / superseded)
+   546	        }
+   547	        st.ready += 1
+   548	        recs[i].alpha = p.alpha; recs[i].ready = p.ready; recs[i].motionMs = motion.lastMotionMs
+   549	        // Never arm a picture that finished after its due time (Astra #3); the 2 ms covers only the q hop.
+   550	        if p.ready > p.due || hostNow() > p.due + 0.002 { finish(i, "late"); p.lease.release(); return }
+   551	        gate.lock()
+   552	        guard let t = timers.first(where: { $0.pic == nil }) else {
+   553	            gate.unlock()
+   554	            finish(i, "no timer"); p.lease.release()
+   555	            return
+   556	        }
+   557	        t.pic = p; t.rec = i
+   558	        t.source.schedule(deadline: DispatchTime(uptimeNanoseconds: UInt64(max(0, p.due) * 1e9)), repeating: .never, leeway: .nanoseconds(0))
+   559	        gate.unlock()
+   560	        recs[i].state = .armed
+   561	        st.armed += 1
+   562	    }
+   563	
+   564	    /// Slot timer (timerQ): submit if the epoch is still current, else drop.
+   565	    private func fire(_ i: Int) {
+   566	        gate.lock()
+   567	        let t = timers[i]
+   568	        guard let p = t.pic else { gate.unlock(); return }
+   569	        if p.epoch != epoch {
+   570	            t.pic = nil; timerStale += 1; gate.unlock()
+   571	            p.lease.release()
+   572	            return
+   573	        }
+   574	        if hostNow() < p.due - 0.0005 { gate.unlock(); return }   // early fire of a re-armed timer; the new deadline fires again
+   575	        t.pic = nil
+   576	        let rec = t.rec
+   577	        presenter.submit(p)              // consumes
+   578	        predSubmitted += 1
+   579	        gate.unlock()
+   580	        q.async { [self] in if recs[rec].state == .armed && recs[rec].epoch == p.epoch { recs[rec].state = .submitted } }
+   581	    }
+   582	
+   583	    /// Caller holds gate (on q). Drops armed predictions (they belong to an epoch that is being replaced).
+   584	    private func cancelArmedLocked() {
+   585	        for t in timers {
+   586	            if let p = t.pic { t.pic = nil; finish(t.rec, "superseded"); p.lease.release() }
+   587	        }
+   588	    }
+   589	
+   590	    /// The current generation epoch ends: slots that never got a ready get their row.
+   591	    private func endSlots(_ now: Double) {
+   592	        var why = "not ready"
+   593	        if cur.contains(where: { recs[$0].state == .pending && recs[$0].due <= now }) {
+   594	            // Motion gives no ready on a deliberate whole-frame hold or a skip; name it from its counters.
+   595	            let m = motion.stats
+   596	            for (k, v) in m where k.hasPrefix("fallback") || k.hasPrefix("skip") {
+   597	                if v > (motionBase[k] ?? 0) { why = "motion \(k)"; break }
+   598	            }
+   599	        }
+   600	        for i in cur where recs[i].state == .pending { finish(i, recs[i].due <= now ? why : "superseded") }
+   601	        cur.removeAll(keepingCapacity: true)
+   602	    }
+   603	
+   604	    /// Submitted slots the Presenter never reported as shown (dropped from its mailbox) get their row.
+   605	    private func sweep(_ now: Double) {
+   606	        for i in recs.indices where recs[i].state == .submitted && recs[i].due < now - 0.25 { finish(i, "not presented") }
+   607	    }
+   608	
+   609	    private func newRec() -> Int {
+   610	        let i = recNext % recs.count
+   611	        recNext += 1
+   612	        if recs[i].state != .done { finish(i, "evicted") }
+   613	        return i
+   614	    }
+   615	
+   616	    private func findRec(_ ep: UInt64, _ due: Double) -> Int? {
+   617	        recs.indices.first { recs[$0].state != .done && recs[$0].epoch == ep && abs(recs[$0].due - due) < 1e-6 }
+   618	    }
+   619	
+   620	    /// Writes the slot's one trace row and counts its outcome ("" = presented).
+   621	    private func finish(_ i: Int, _ reason: String, presented: Double? = nil, commit: (commit: Double, drawableWait: Double)? = nil) {
+   622	        let r = recs[i]
+   623	        guard r.state != .done else { return }
+   624	        recs[i].state = .done
+   625	        switch reason {
+   626	        case "late": st.missLate += 1
+   627	        case "not ready": st.missNotReady += 1
+   628	        case "no timer": st.missNoTimer += 1
+   629	        case "not presented": st.notPresented += 1
+   630	        case "superseded": st.superseded += 1
+   631	        case "evicted": st.evicted += 1
+   632	        case "", "no presentedTime": break
+   633	        default: if reason.hasPrefix("motion ") { st.motionHold += 1 } else { st.otherEnd += 1 }
+   634	        }
+   635	        var e = Event(srcID: r.srcID, arrival: r.arrival, locked: true, period: r.period, epoch: r.epoch, kind: .predicted,
+   636	                      fraction: r.fraction, alpha: r.alpha, due: r.due, ready: r.ready)
+   637	        e.presented = presented
+   638	        if let commit { e.commit = commit.commit; e.drawableWait = commit.drawableWait }
+   639	        e.missReason = reason
+   640	        e.motionMs = r.motionMs
+   641	        e.audioTrimMs = trimMs
+   642	        log.record(e)
+   643	    }
+   644	
+   645	    /// Cancel generation now and put the latest real back on screen (R, G off, factor 1).
+   646	    private func restoreReal() {
+   647	        gate.lock()
+   648	        epoch += 1
+   649	        cancelArmedLocked()
+   650	        presenter.invalidate(epoch)      // lead fix: Presenter drops epochs below the value passed
+   651	        motion.invalidate(epoch)         // lead integration: Motion skips slots of older epochs
+   652	        if var r = lastReal {
+   653	            r.lease.retain()
+   654	            r.epoch = epoch
+   655	            restoredEpoch = epoch; restoredID = r.id
+   656	            presenter.submit(r)
+   657	        }
+   658	        gate.unlock()
+   659	        endSlots(hostNow())
+   660	        st.restores += 1
+   661	    }
+   662	
+   663	    private func traceLock(_ s: Cadence.Step, _ f: Frame) {
+   664	        let was = s.from == .locked22 || s.from == .locked11, now = s.verdict.locked
+   665	        if now && !was { st.lockGains += 1 }
+   666	        if was && !now { st.lockLosses += 1 }
+   667	        var e = Event(srcID: f.id, pts: f.pts, arrival: f.arrival, locked: now, period: s.verdict.period, epoch: epoch)
+   668	        e.missReason = "cadence \(s.from.rawValue)->\(s.state.rawValue)"
+   669	        log.record(e)
+   670	    }
+   671	
+   672	    // MARK: reporting
+   673	
+   674	    var counters: [String: Int] {
+   675	        q.sync {
+   676	            gate.lock(); let sub = predSubmitted, stale = timerStale; gate.unlock()
+   677	            let d = det.c
+   678	            return [
+   679	                "delivered": st.delivered, "distinct": st.distinct, "duplicates": st.duplicates, "dupShown": st.dupShown,
+   680	                "dupHeld": st.dupHeld, "cuts": st.cuts, "notPresented": st.notPresented, "evicted": st.evicted, "phaseNew": d.phaseNew,
+   681	                "lockGains": st.lockGains, "lockLosses": st.lockLosses, "predictCalls": st.predictCalls,
+   682	                "slotsRequested": st.slotsRequested, "ready": st.ready, "armed": st.armed, "predSubmitted": sub,
+   683	                "timerStale": stale, "missLate": st.missLate, "missNotReady": st.missNotReady, "missNoTimer": st.missNoTimer,
+   684	                "superseded": st.superseded, "staleReady": st.staleReady, "suppressions": st.suppressions,
+   685	                "restores": st.restores, "faults": st.faults, "motionHold": st.motionHold, "slotOtherEnd": st.otherEnd, "skipUnlocked": st.skipUnlocked, "skipCut": st.skipCut, "skipGap": st.skipGap,
+   686	                "skipSuppressed": st.skipSuppressed, "skipNoPrev": st.skipNoPrev, "realShown": st.realShown,
+   687	                "predShown": st.predShown, "noPresentedTime": st.noPresentedTime,
+   688	                "droppedSlots": d.droppedSlots, "phaseFlips": d.phaseFlips, "latePromotions": d.latePromotions,
+   689	                "staticFrames": d.staticFrames, "timeResets": d.timeResets,
+   690	            ]
+   691	        }
+   692	    }
+   693	
+   694	    var summary: String {
+   695	        let k = counters
+   696	        return q.sync {
+   697	            func pct(_ r: MedianRing) -> String {
+   698	                let s = r.values.sorted()
+   699	                guard !s.isEmpty else { return "n/a" }
+   700	                func at(_ p: Double) -> Double { s[Int((Double(s.count - 1) * p).rounded())] * 1000 }
+   701	                return String(format: "p50 %.2f p99 %.2f max %.2f ms (n=%d)", at(0.5), at(0.99), s.last! * 1000, s.count)
+   702	            }
+   703	            func n(_ key: String) -> Int { k[key] ?? 0 }
+   704	            let misses = n("missLate") + n("missNotReady") + n("missNoTimer") + n("notPresented") + n("motionHold")
+   705	            return """
+   706	            pipeline: delivered \(n("delivered")) distinct \(n("distinct")) duplicates \(n("duplicates")) (shown as real \(n("dupShown")), \
+   707	            held for a prediction \(n("dupHeld"))) cuts \(n("cuts")) static \(n("staticFrames")) phase-new \(n("phaseNew")) \
+   708	            state \(det.state.rawValue) period \(String(format: "%.2f", det.period * 1000)) ms
+   709	              lock gains \(n("lockGains")) losses \(n("lockLosses")) suppressions \(n("suppressions")) restores \(n("restores")) \
+   710	            | dropped slots \(n("droppedSlots")) phase flips \(n("phaseFlips")) late promotions \(n("latePromotions"))
+   711	              predict calls \(n("predictCalls")) slots \(n("slotsRequested")) ready \(n("ready")) armed \(n("armed")) \
+   712	            submitted \(n("predSubmitted")) shown \(n("predShown"))
+   713	              misses \(misses): late \(n("missLate")) not ready \(n("missNotReady")) motion hold/skip \(n("motionHold")) no timer \(n("missNoTimer")) not presented \(n("notPresented")) \
+   714	            | superseded \(n("superseded")) stale ready \(n("staleReady")) timer stale \(n("timerStale")) evicted \(n("evicted"))
+   715	              skipped: unlocked \(n("skipUnlocked")) cut \(n("skipCut")) gap \(n("skipGap")) suppressed \(n("skipSuppressed"))
+   716	              real shown \(n("realShown")) predicted shown \(n("predShown")) no presentedTime \(n("noPresentedTime"))
+   717	              real arrival->presented \(pct(latReal))
+   718	              predicted arrival->presented \(pct(latPred))
+   719	              predicted due->presented \(pct(latePred))
+   720	            """
+   721	        }
+   722	    }
+   723	
+   724	    // MARK: - Selftest (pure detector logic; no GPU, no other components)
+   725	
+   726	    static func cadenceSelftest() -> Bool {
+   727	        var ok = true
+   728	        func check(_ c: Bool, _ m: String) { if !c { print("  FAIL: \(m)"); ok = false } }
+   729	        let P = 1001.0 / 60000, NEW = 5.0, DUP = 0.05
+   730	        typealias R = (new: Bool, state: Cadence.State, flags: Cadence.Flags, eligible: Bool)
+   731	
+   732	        final class H {
+   733	            var det = Cadence(); var t = 0.0; var lastNew = 0.0
+   734	            init(_ t0: Double = 0) { t = t0; _ = det.step(t0, 255); lastNew = t0 }
+   735	            func feed(_ pat: [(Int, Double)], slot: Double) -> [R] {
+   736	                pat.map { n, d -> R in
+   737	                    t += Double(n) * slot
+   738	                    let s = det.step(t, d)
+   739	                    var el = false
+   740	                    if s.verdict.distinct {
+   741	                        el = Pipeline.shouldGenerate(s.verdict, gap: t - lastNew, factor: 2, enabled: true, suppressed: false)
+   742	                        lastNew = t
+   743	                    }
+   744	                    return (s.verdict.distinct, s.state, s.flags, el)
+   745	                }
+   746	            }
+   747	        }
+   748	        let lock: [(Int, Double)] = Array([(1, NEW), (1, DUP)].repeated(30))
+   749	
+   750	        print("cadence selftest")
+   751	        // 1. clean 2:2
+   752	        do {
+   753	            let h = H(); let r = h.feed(lock, slot: P)
+   754	            check(r.map(\.new) == Array([true, false].repeated(30)), "2:2 clean: verdicts")
+   755	            check(r[..<8].allSatisfy { $0.state == .unknown } && r[8...].allSatisfy { $0.state == .locked22 }, "2:2 clean: locked at the 9th diff")
+   756	            check(h.det.c.phaseFlips == 0 && h.det.c.stateChanges == 1, "2:2 clean: counters")
+   757	            check(abs(h.det.period - 2 * P) < 1e-9, "2:2 clean: period \(h.det.period)")
+   758	            check(r[9...].filter(\.new).allSatisfy(\.eligible) && !r[..<8].contains { $0.eligible }, "2:2 clean: generate only when locked")
+   759	            print("  1 clean 2:2 ok (locked at diff 9, period \(String(format: "%.3f", h.det.period * 1000)) ms)")
+   760	        }
+   761	        // 2a. dropped first copy: phase flips, lock kept, the broken pairs are not predicted
+   762	        do {
+   763	            let h = H(); _ = h.feed(lock, slot: P)
+   764	            let r = h.feed([(2, NEW), (1, NEW), (1, DUP)] + Array([(1, NEW), (1, DUP)].repeated(20)), slot: P)
+   765	            check(r[..<3].map(\.new) == [true, true, false], "drop a: verdicts by content")
+   766	            check(r[0].flags.contains(.gap) && r[1].flags.contains(.phaseFlip), "drop a: flags")
+   767	            check(h.det.c.droppedSlots == 1 && h.det.c.phaseFlips == 1, "drop a: counters")
+   768	            check(r.allSatisfy { $0.state == .locked22 }, "drop a: lock kept")
+   769	            check(!r[0].eligible && !r[1].eligible && r[3].eligible, "drop a: 3-slot and 1-slot pairs skipped, next pair predicted")
+   770	            print("  2a drop (first copy) ok")
+   771	        }
+   772	        // 2b. dropped second copy: no flip
+   773	        do {
+   774	            let h = H(); _ = h.feed(lock, slot: P)
+   775	            let r = h.feed([(1, NEW), (2, NEW), (1, DUP)] + Array([(1, NEW), (1, DUP)].repeated(20)), slot: P)
+   776	            check(r[..<3].map(\.new) == [true, true, false], "drop b: verdicts")
+   777	            check(h.det.c.droppedSlots == 1 && h.det.c.phaseFlips == 0 && r.allSatisfy { $0.state == .locked22 }, "drop b: counters/lock")
+   778	            check(r[0].eligible && r[1].eligible && r[3].eligible, "drop b: 2-slot pair across the dropped copy is still one game frame")
+   779	            print("  2b drop (second copy) ok")
+   780	        }
+   781	        // 3. 60-distinct menu after a lock, then back to 2:2
+   782	        do {
+   783	            let h = H(); _ = h.feed(lock, slot: P)
+   784	            let r = h.feed(Array(repeating: (1, NEW), count: 60), slot: P)
+   785	            check(r.allSatisfy(\.new), "60 fps: every frame new")
+   786	            let fp = r.firstIndex { $0.state == .pass60 }
+   787	            check(fp == 7, "60 fps: PASSTHROUGH_60 at the 8th frame, got \(fp.map { $0 + 1 } ?? -1)")
+   788	            check(r[0].eligible && !r[1...].contains { $0.eligible }, "60 fps: only the last 2-slot pair is predicted, no 1-slot pair ever")
+   789	            let r2 = h.feed(Array([(1, DUP), (1, NEW)].repeated(30)), slot: P)
+   790	            let tu = r2.firstIndex { $0.state == .unknown }, rl = r2.firstIndex { $0.state == .locked22 }
+   791	            check(tu == 6 && rl == 14, "60 -> 2:2: UNKNOWN at 7th, LOCKED at 15th, got \(tu.map { $0 + 1 } ?? -1), \(rl.map { $0 + 1 } ?? -1)")
+   792	            print("  3 60-distinct after lock ok (pass60 at frame 8, relock at 15)")
+   793	        }
+   794	        // 4. static scene, then motion resumes
+   795	        do {
+   796	            let h = H(); _ = h.feed(lock, slot: P)
+   797	            let r = h.feed(Array(repeating: (1, 0.0), count: 300), slot: P)
+   798	            check(!r.contains { $0.new } && r.allSatisfy { $0.state == .locked22 }, "static: all dup, state frozen")
+   799	            check(h.det.c.staticFrames == 297, "static: staticFrames \(h.det.c.staticFrames)")
+   800	            let r2 = h.feed(Array([(1, NEW), (1, DUP)].repeated(10)), slot: P)
+   801	            check(r2.map(\.new) == Array([true, false].repeated(10)) && r2.allSatisfy { $0.state == .locked22 }, "static: resumes at once")
+   802	            check(h.det.c.phaseFlips <= 1 && h.det.c.stateChanges == 1, "static: counters")
+   803	            check(!r2[0].eligible && r2[2].eligible, "static: first pair after static skipped (gap), then predicted")
+   804	            print("  4 static ok")
+   805	        }
+   806	        // 5. scene cut
+   807	        do {
+   808	            let h = H(); _ = h.feed(lock, slot: P)
+   809	            let th = h.det.thresholds()
+   810	            let r = h.feed([(1, 60.0)], slot: P)
+   811	            check(r[0].new && r[0].flags.contains(.sceneCut) && h.det.c.sceneCuts == 1 && !r[0].eligible, "cut: flagged, held")
+   812	            check(h.det.thresholds()! == th!, "cut: thresholds unchanged")
+   813	            let r2 = h.feed([(1, DUP), (1, NEW), (1, DUP)], slot: P)
+   814	            check(r2.map(\.new) == [false, true, false] && r2.allSatisfy { $0.state == .locked22 } && r2[1].eligible, "cut: cadence continues")
+   815	            print("  5 cut ok")
+   816	        }
+   817	        // 6. sustained 3:2-like cadence leaves the lock, never PASSTHROUGH_60
+   818	        do {
+   819	            let h = H(); _ = h.feed(lock, slot: P)
+   820	            let r = h.feed(Array([(1, NEW), (1, DUP), (1, DUP), (1, NEW), (1, DUP)].repeated(24)), slot: P)
+   821	            check(r.map(\.new) == Array([true, false, false, true, false].repeated(24)), "3:2: verdicts follow content")
+   822	            let left = r.firstIndex { $0.state != .locked22 }
+   823	            check(left == 27, "3:2: leaves lock at the 28th frame, got \(left.map { $0 + 1 } ?? -1)")
+   824	            check(r[(left ?? 0)...].allSatisfy { $0.state == .unknown && !$0.eligible }, "3:2: UNKNOWN after, no generation")
+   825	            print("  6 sustained 3:2 ok (unlocks at frame 28)")
+   826	        }
+   827	        // 7. a single 3:2 hiccup keeps the lock; only the 3-slot pair is skipped
+   828	        do {
+   829	            let h = H(); _ = h.feed(lock, slot: P)
+   830	            let r = h.feed([(1, NEW), (1, DUP), (1, DUP), (1, NEW), (1, DUP)] + Array([(1, NEW), (1, DUP)].repeated(10)), slot: P)
+   831	            check(r.map(\.new) == [true, false, false, true, false] + Array([true, false].repeated(10)), "hiccup: verdicts")
+   832	            check(r.allSatisfy { $0.state == .locked22 }, "hiccup: lock kept")
+   833	            check(r[0].eligible && !r[3].eligible && r[5].eligible, "hiccup: 3-slot pair skipped")
+   834	            print("  7 single 3:2 hiccup ok")
+   835	        }
+   836	        // 8. 1:1 at 30 Hz slots: lock after 8 single-slot intervals; a static repeat and a drop keep it
+   837	        do {
+   838	            let S = 2 * P
+   839	            let h = H(); let r = h.feed(Array(repeating: (1, NEW), count: 30), slot: S)
+   840	            check(r.allSatisfy(\.new), "1:1: every frame distinct")
+   841	            check(r[..<7].allSatisfy { $0.state == .unknown } && r[7...].allSatisfy { $0.state == .locked11 }, "1:1: locked at the 8th interval")
+   842	            check(!r[..<7].contains { $0.eligible } && r[7...].allSatisfy(\.eligible), "1:1: generate only when locked")
+   843	            check(abs(h.det.period - S) < 1e-9, "1:1: period \(h.det.period)")
+   844	            let r2 = h.feed(Array(repeating: (1, 0.0), count: 20) + Array(repeating: (1, NEW), count: 4), slot: S)
+   845	            check(!r2[..<20].contains { $0.new } && r2.allSatisfy { $0.state == .locked11 }, "1:1 static: dup, lock frozen")
+   846	            check(!r2[20].eligible && r2[21].eligible, "1:1 static: pair across the repeat skipped")
+   847	            let r3 = h.feed([(2, NEW), (1, NEW), (1, NEW)], slot: S)
+   848	            check(r3.allSatisfy { $0.state == .locked11 } && !r3[0].eligible && r3[1].eligible, "1:1 drop: lock kept, gap pair skipped")
+   849	            let r4 = h.feed(Array([(1, NEW), (2, NEW)].repeated(6)), slot: S)
+   850	            check(r4.last!.state == .unknown, "1:1 irregular (20 fps): unlocks")
+   851	            print("  8 1:1 at 30 Hz ok")
+   852	        }
+   853	        // 9. genuine 60-distinct input from cold start: must never generate
+   854	        do {
+   855	            let h = H(); let r = h.feed(Array(repeating: (1, NEW), count: 120), slot: P)
+   856	            check(r.allSatisfy(\.new) && !r.contains { $0.eligible || $0.state == .locked22 }, "60-distinct: no lock, no generation")
+   857	            check(r.last!.state == .pass60, "60-distinct: PASSTHROUGH_60")
+   858	            print("  9 60-distinct cold start ok (no generation)")
+   859	        }
+   860	        // 10. verify failure drops the lock; relock needs 8 alternations
+   861	        do {
+   862	            let h = H(); _ = h.feed(lock, slot: P)
+   863	            h.det.dropLock()
+   864	            let r = h.feed(Array([(1, NEW), (1, DUP)].repeated(6)), slot: P)
+   865	            check(r[..<7].allSatisfy { $0.state == .unknown } && r[7...].allSatisfy { $0.state == .locked22 }, "dropLock: relock after 8 alternations")
+   866	            print("  10 dropLock relock ok")
+   867	        }
+   868	        // 12. low-motion 2:2 with encoded duplicates (colourA-like): dups 0.1-0.8 (median ~0.3), distinct 1.0-3 after a clean lock.
+   869	        //     The global noise floor alone (lo ~2.5) would call every distinct frame a duplicate; the dup-phase rule must not.
+   870	        do {
+   871	            let dups = [0.1, 0.2, 0.3, 0.15, 0.25, 0.4, 0.6, 0.8], hiNew = [13.0, 14.0, 15.0], loNew = [1.0, 2.0, 3.0, 1.5, 1.2]
+   872	            let h = H()
+   873	            let r0 = h.feed((0..<30).flatMap { [(1, hiNew[$0 % 3]), (1, dups[$0 % 8])] }, slot: P)
+   874	            check(r0.map(\.new) == Array([true, false].repeated(30)), "low motion: clean lock first")
+   875	            let th = h.det.thresholds()?.lo ?? 0
+   876	            let r = h.feed((0..<40).flatMap { [(1, loNew[$0 % 5]), (1, dups[($0 + 3) % 8])] }, slot: P)
+   877	            check(r.map(\.new) == Array([true, false].repeated(40)), "low motion: every distinct frame found, every dup kept dup")
+   878	            if r.map(\.new) != Array([true, false].repeated(40)) { for (j, x) in r.enumerated() where x.new != (j % 2 == 0) { print("    frame \(j) new=\(x.new) state=\(x.state) flags=\(x.flags.rawValue)") } }
+   879	            check(r.allSatisfy { $0.state == .locked22 } && r.filter(\.new).allSatisfy(\.eligible), "low motion: lock kept, pairs predicted")
+   880	            check(th > 1.0 && h.det.c.phaseNew > 0, "low motion: noise floor lo \(th) above the distinct MADs, phase-new used \(h.det.c.phaseNew)")
+   881	            print(String(format: "  12 low-motion 2:2 ok (noise lo %.2f, phase-new %d of 40)", th, h.det.c.phaseNew))
+   882	        }
+   883	        // 11. host seconds -> DispatchTime deadline agree (slot timers)
+   884	        do {
+   885	            let a = DispatchTime(uptimeNanoseconds: UInt64(hostNow() * 1e9)).uptimeNanoseconds
+   886	            let b = DispatchTime.now().uptimeNanoseconds
+   887	            let err = abs(Double(b) - Double(a)) / 1e6
+   888	            check(err < 1, "clock: hostNow vs DispatchTime differ \(err) ms")
+   889	            print(String(format: "  11 hostNow vs DispatchTime: %.4f ms", err))
+   890	        }
+   891	        print(ok ? "cadence selftest ok: 12 cases" : "cadence selftest FAILED")
+   892	        return ok
+   893	    }
+   894	}
+   895	
+   896	private extension Array {
+   897	    func repeated(_ n: Int) -> [Element] { (0..<n).flatMap { _ in self } }
+   898	}
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "rg -n 'replay|trace.csv|stale|eligible|p99|underrun' Player/Sources/Tests.swift" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+1:// Tests.swift (owner: Sonnet). `PS5Player --test unit|quality|replay|soak|colourcheck [options]`.
+47:        case "replay": ok = try replay(c)
+50:        default: throw PlayerError.usage("unknown test '\(name)' (noop, unit, quality, replay, soak, colourcheck)")
+74:        t("Tests.trace-parse (replay's reading of the production Trace CSV)", traceParseSelftest)
+133:                    line(.real, 2, 0, presented: 1.120),                          // an epoch-2 present after epoch 3: one stale present
+141:        let ok = t.slots == 4 && t.holds == 1 && t.shown == 2 && t.misses == ["late,not ready": 1] && t.stale == 1 && abs((t.lateness.max() ?? 0) - 0.0033) < 1e-6
+142:        if !ok { print("  got slots \(t.slots) holds \(t.holds) shown \(t.shown) misses \(t.misses) stale \(t.stale) lateness \(t.lateness)") }
+185:            try tr.write(toFile: "\(dir)/diff_trace.csv", atomically: true, encoding: .utf8)
+275:        rep.add("forecastSync wall time per call (includes GPU wait, excludes readback): p50 \(fmt(pct(msv, 0.5), 2)) ms, p99 \(fmt(pct(msv, 0.99), 2)) ms, max \(fmt(msv.max() ?? 0, 2)) ms")
+372:    // MARK: - replay
+377:        var realShown = 0, predShown = 0, noPresentedTime = 0, stale = 0
+381:        var source = "", videoDropped = 0, underruns = 0
+386:    private static func replay(_ c: Config) throws -> Bool {
+389:        print("replay: clip \(path), pace \(c.pace.rawValue), \(fmt(seconds, 0)) s per run, gen \(c.gen) then gen 1, syphon \(c.syphon ? "on" : "off"), gpu-load \(c.gpuLoad ? "on (4 ms busy / 2 ms idle)" : "off"), loop \(c.loop)")
+392:        let on = try replayOnce(cc, label: "gen\(c.gen)", seconds: seconds, loop: c.loop, dir: "\(c.out)/replay/gen\(c.gen)", sampler: nil)
+397:            off = try replayOnce(cc, label: "gen1", seconds: seconds, loop: c.loop, dir: "\(c.out)/replay/gen1", sampler: nil)
+406:            bar(r.stale == 0, "[\(r.label)] zero stale commits (older epoch presented after a newer one): \(r.stale)")
+416:                    bar(denom > 0 && rate >= 99, "[\(r.label)] predicted slots shown on time: \(onTime) of \(denom) eligible (\(fmt(rate, 2))%, bar >= 99%; on time = presented - due <= \(fmt(limit * 1000, 2)) ms = 1 refresh at \(fmt(r.hz, 0)) Hz + 1.5 ms); \(denom - t.shown) never presented")
+426:            let p99On = pct(on.realLat, 0.99) * 1000, p99Off = pct(off.realLat, 0.99) * 1000
+428:            print("real arrival->presented p50/p99 ms: gen \(c.gen): \(fmt(pct(on.realLat, 0.5) * 1000, 2))/\(fmt(p99On, 2)); gen 1 (R): \(fmt(pct(off.realLat, 0.5) * 1000, 2))/\(fmt(p99Off, 2))")
+429:            bar(p99On - p99Off <= refresh, "real-frame p99 regression vs gen 1 = \(fmt(p99On - p99Off, 2)) ms (bar <= 1 built-in refresh = \(fmt(refresh, 2)) ms)")
+437:    private static func replayOnce(_ c: Config, label: String, seconds: Double, loop: Bool, dir: String, sampleEvery: Double = 0,
+442:        let tracePath = "\(dir)/trace.csv"
+470:        r.source = source.stats; r.videoDropped = video.dropped; r.underruns = audio?.underruns ?? 0
+478:        r.noPresentedTime = m.noPresented; r.stale = m.stale; r.predPresented = m.predPresented; r.predDue = m.predDue; r.hz = cfg.hz
+487:        print("Video drops: \(r.videoDropped); audio underruns: \(r.underruns); RSS \(fmt(r.rssMiB, 0)) MiB")
+492:        print("real arrival->presented ms: p50 \(fmt(pct(r.realLat, 0.5) * 1000, 2)) p99 \(fmt(pct(r.realLat, 0.99) * 1000, 2)) p99.9 \(fmt(pct(r.realLat, 0.999) * 1000, 2)) max \(fmt((r.realLat.max() ?? .nan) * 1000, 2)) (n=\(r.realLat.count))")
+493:        print("predicted presented minus due ms: p50 \(fmt(pct(r.predLate, 0.5) * 1000, 2)) p99 \(fmt(pct(r.predLate, 0.99) * 1000, 2)) max \(fmt((r.predLate.max() ?? .nan) * 1000, 2)) (n=\(r.predLate.count))")
+498:            print("  presented - due ms: p50 \(fmt(pct(t.lateness, 0.5) * 1000, 2)) p99 \(fmt(pct(t.lateness, 0.99) * 1000, 2)) max \(fmt((t.lateness.max() ?? .nan) * 1000, 2)) (n=\(t.lateness.count)); commit - due ms: p50 \(fmt(pct(t.commitLate, 0.5) * 1000, 2)) p99 \(fmt(pct(t.commitLate, 0.99) * 1000, 2)) (n=\(t.commitLate.count)); drawable_wait ms: p50 \(fmt(pct(t.drawableWait, 0.5) * 1000, 2)) p99 \(fmt(pct(t.drawableWait, 0.99) * 1000, 2)) (n=\(t.drawableWait.count)); stale presents by trace order: \(t.stale) (cross-check, not a bar)")
+526:        let r = try replayOnce(cc, label: "soak", seconds: seconds, loop: true, dir: "\(c.out)/soak", sampleEvery: every) { t, pipe in
+565:        bar(r.stale == 0, "zero stale commits over the whole soak: \(r.stale)")
+566:        print("info  audio underruns: \(r.underruns) (spec wants zero with real audio; the test clips carry none), Video drops \(r.videoDropped)")
+1155:// MARK: - replay support
+1162:    private var maxEpoch: UInt64 = 0, stale = 0, realShown = 0, predShown = 0, noPresented = 0
+1167:        if p.epoch < maxEpoch { stale += 1 } else { maxEpoch = p.epoch }
+1173:    func snapshot() -> (stale: Int, realShown: Int, predShown: Int, noPresented: Int, realLat: [Double], predLate: [Double], predPresented: [Double], predDue: [Double]) {
+1175:        return (stale, realShown, predShown, noPresented, realLat, predLate, predPresented, predDue)
+1180:    var slots = 0, holds = 0, shown = 0, stale = 0
+1225:        for (_, e) in presents.sorted(by: { $0.0 < $1.0 }) { if e < maxE { t.stale += 1 } else { maxE = e } }
+
+hook: PostToolUse
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "nl -ba Player/Sources/Tests.swift | sed -n '375,484p;1155,1230p'" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+   375	        var label = "", gen = 0
+   376	        var realLat: [Double] = [], predLate: [Double] = []
+   377	        var realShown = 0, predShown = 0, noPresentedTime = 0, stale = 0
+   378	        var hz = 0.0, predPresented: [Double] = [], predDue: [Double] = []
+   379	        var trace: TTrace? = nil
+   380	        var summary = "", counters: [String: Int] = [:]
+   381	        var source = "", videoDropped = 0, underruns = 0
+   382	        var tracePath = ""
+   383	        var rssMiB = 0.0
+   384	    }
+   385	
+   386	    private static func replay(_ c: Config) throws -> Bool {
+   387	        let seconds = c.seconds > 0 ? c.seconds : 20
+   388	        let path = try findFile(c.clip ?? defaultClip)
+   389	        print("replay: clip \(path), pace \(c.pace.rawValue), \(fmt(seconds, 0)) s per run, gen \(c.gen) then gen 1, syphon \(c.syphon ? "on" : "off"), gpu-load \(c.gpuLoad ? "on (4 ms busy / 2 ms idle)" : "off"), loop \(c.loop)")
+   390	        print("  headless sink: presentedTime comes from the Presenter's simulated vsync grid (not the display); arrivals are emitted by FileSource (no USB delay)")
+   391	        var cc = c; cc.clip = path
+   392	        let on = try replayOnce(cc, label: "gen\(c.gen)", seconds: seconds, loop: c.loop, dir: "\(c.out)/replay/gen\(c.gen)", sampler: nil)
+   393	        var runs = [on]
+   394	        var off: ReplayResult? = nil
+   395	        if c.gen != 1 {
+   396	            cc.gen = 1
+   397	            off = try replayOnce(cc, label: "gen1", seconds: seconds, loop: c.loop, dir: "\(c.out)/replay/gen1", sampler: nil)
+   398	            runs.append(off!)
+   399	        }
+   400	        var ok = true
+   401	        func bar(_ pass: Bool, _ text: String) { print("\(pass ? "PASS" : "FAIL")  \(text)"); if !pass { ok = false } }
+   402	        for r in runs {
+   403	            print("")
+   404	            print("== run \(r.label) (gen \(r.gen)) ==")
+   405	            report(r)
+   406	            bar(r.stale == 0, "[\(r.label)] zero stale commits (older epoch presented after a newer one): \(r.stale)")
+   407	            bar(r.realShown > 0, "[\(r.label)] real pictures presented: \(r.realShown)")
+   408	            if r.gen > 1 {
+   409	                if let t = r.trace, t.slots > 0 {
+   410	                    // on time = presented no later than due + one refresh of --hz + 1.5 ms render margin. Motion holds (missReason "motion ...") are
+   411	                    // deliberate whole-frame holds: out of the denominator, reported on their own line.
+   412	                    let limit = 1 / r.hz + 0.0015
+   413	                    let denom = t.slots - t.holds
+   414	                    let onTime = t.lateness.filter { $0 <= limit }.count
+   415	                    let rate = denom > 0 ? 100 * Double(onTime) / Double(denom) : 0
+   416	                    bar(denom > 0 && rate >= 99, "[\(r.label)] predicted slots shown on time: \(onTime) of \(denom) eligible (\(fmt(rate, 2))%, bar >= 99%; on time = presented - due <= \(fmt(limit * 1000, 2)) ms = 1 refresh at \(fmt(r.hz, 0)) Hz + 1.5 ms); \(denom - t.shown) never presented")
+   417	                    let holdPct = 100 * Double(t.holds) / Double(t.slots)
+   418	                    print("\(holdPct <= 10 ? "PASS" : "FAIL")  (info bar, does not fail the run) [\(r.label)] motion holds: \(t.holds) of \(t.slots) slots, \(fmt(holdPct, 1))% (bar <= 10%)")
+   419	                } else {
+   420	                    bar(false, "[\(r.label)] no predicted slots found in the trace (\(r.tracePath)); nothing was generated")
+   421	                }
+   422	            }
+   423	        }
+   424	        if let off = off {
+   425	            let refresh = 1000.0 / 120   // built-in panel refresh, ms (spec bar: regression <= 1 built-in refresh)
+   426	            let p99On = pct(on.realLat, 0.99) * 1000, p99Off = pct(off.realLat, 0.99) * 1000
+   427	            print("")
+   428	            print("real arrival->presented p50/p99 ms: gen \(c.gen): \(fmt(pct(on.realLat, 0.5) * 1000, 2))/\(fmt(p99On, 2)); gen 1 (R): \(fmt(pct(off.realLat, 0.5) * 1000, 2))/\(fmt(p99Off, 2))")
+   429	            bar(p99On - p99Off <= refresh, "real-frame p99 regression vs gen 1 = \(fmt(p99On - p99Off, 2)) ms (bar <= 1 built-in refresh = \(fmt(refresh, 2)) ms)")
+   430	        } else {
+   431	            print("(--gen 1 requested: no gen-on vs gen-1 comparison)")
+   432	        }
+   433	        return ok
+   434	    }
+   435	
+   436	    /// One full headless run wired as Main.run builds it. `sampler(elapsed, pipeline)` is called about every `sampleEvery` seconds.
+   437	    private static func replayOnce(_ c: Config, label: String, seconds: Double, loop: Bool, dir: String, sampleEvery: Double = 0,
+   438	                                   sampler: ((Double, Pipeline) -> Void)?) throws -> ReplayResult {
+   439	        var cfg = c
+   440	        cfg.headless = true; cfg.source = .file; cfg.seconds = seconds; cfg.loop = loop
+   441	        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+   442	        let tracePath = "\(dir)/trace.csv"
+   443	        let trace = try Trace(path: tracePath)
+   444	        let mon = TShownMonitor()
+   445	        let wire = TWire()
+   446	        let video = try Video(cfg)
+   447	        let motion = try Motion(cfg)
+   448	        let presenter = try Presenter(cfg) { p, t in wire.pipeline?.shown(p, t); mon.shown(p, t) }
+   449	        var audio: AudioOut? = nil
+   450	        if cfg.audio { do { audio = try AudioOut(cfg) } catch { print("  note: audio disabled for this run (\(error))") } }
+   451	        var stream: StreamOut? = nil
+   452	        if cfg.syphon { do { stream = try StreamOut(cfg) } catch { print("  note: syphon disabled for this run (\(error))") } }
+   453	        let pipeline = Pipeline(cfg, video: video, motion: motion, present: presenter, stream: stream, audio: audio, log: trace)
+   454	        wire.pipeline = pipeline
+   455	        let source = try FileSource(cfg)
+   456	        var load: TGPULoad? = nil
+   457	        if cfg.gpuLoad { load = try TGPULoad() }
+   458	        print("run \(label): gen \(cfg.gen), source \(source.description)\(load.map { ", gpu load \(fmt($0.busyMs, 2)) ms busy" } ?? "")")
+   459	        load?.start()
+   460	        let start = hostNow()
+   461	        try source.start(video: { pipeline.ingest($0) }, audio: { pipeline.ingestAudio($0) })
+   462	        var nextSample = start + sampleEvery
+   463	        while hostNow() - start < seconds + 0.5 {
+   464	            pump(0.05)
+   465	            if let s = sampler, sampleEvery > 0, hostNow() >= nextSample { s(hostNow() - start, pipeline); nextSample += sampleEvery }
+   466	        }
+   467	        var r = ReplayResult()
+   468	        r.label = label; r.gen = cfg.gen
+   469	        r.summary = pipeline.summary; r.counters = pipeline.counters
+   470	        r.source = source.stats; r.videoDropped = video.dropped; r.underruns = audio?.underruns ?? 0
+   471	        r.rssMiB = memInfo().rss / 1048576
+   472	        source.stop(); pipeline.stop(); presenter.stop(); audio?.stop(); stream?.stop(); load?.stop(); trace.close()
+   473	        // FileSource.deinit traps (dispatch semaphore disposed while its count is below its initial value) when the object is released after stop();
+   474	        // Main never releases it because the process exits. Keep it alive so the next run in this process survives. Owner: FileSource.
+   475	        tKeepAlive.append(source)
+   476	        let m = mon.snapshot()
+   477	        r.realLat = m.realLat; r.predLate = m.predLate; r.realShown = m.realShown; r.predShown = m.predShown
+   478	        r.noPresentedTime = m.noPresented; r.stale = m.stale; r.predPresented = m.predPresented; r.predDue = m.predDue; r.hz = cfg.hz
+   479	        r.tracePath = tracePath
+   480	        r.trace = TTrace.parse(tracePath)
+   481	        return r
+   482	    }
+   483	
+   484	    private static func report(_ r: ReplayResult) {
+  1155	// MARK: - replay support
+  1156	
+  1157	fileprivate final class TWire: @unchecked Sendable { var pipeline: Pipeline? }
+  1158	
+  1159	/// Independent observer of the Presenter's `shown` callbacks (production wiring plus this tap).
+  1160	fileprivate final class TShownMonitor: @unchecked Sendable {
+  1161	    private let lock = NSLock()
+  1162	    private var maxEpoch: UInt64 = 0, stale = 0, realShown = 0, predShown = 0, noPresented = 0
+  1163	    private var realLat: [Double] = [], predLate: [Double] = [], predPresented: [Double] = [], predDue: [Double] = []
+  1164	
+  1165	    func shown(_ p: Picture, _ presented: Double?) {
+  1166	        lock.lock(); defer { lock.unlock() }
+  1167	        if p.epoch < maxEpoch { stale += 1 } else { maxEpoch = p.epoch }
+  1168	        if p.kind == .real { realShown += 1 } else { predShown += 1 }
+  1169	        guard let t = presented else { noPresented += 1; return }
+  1170	        if p.kind == .real { realLat.append(t - p.arrival) } else { predLate.append(t - p.due); predPresented.append(t); predDue.append(p.due) }
+  1171	    }
+  1172	
+  1173	    func snapshot() -> (stale: Int, realShown: Int, predShown: Int, noPresented: Int, realLat: [Double], predLate: [Double], predPresented: [Double], predDue: [Double]) {
+  1174	        lock.lock(); defer { lock.unlock() }
+  1175	        return (stale, realShown, predShown, noPresented, realLat, predLate, predPresented, predDue)
+  1176	    }
+  1177	}
+  1178	
+  1179	fileprivate struct TTrace {
+  1180	    var slots = 0, holds = 0, shown = 0, stale = 0
+  1181	    var misses: [String: Int] = [:]      // never presented, excluding Motion's deliberate holds
+  1182	    var holdReasons: [String: Int] = [:] // missReason starts with "motion ": whole-frame hold, B stays on screen
+  1183	    var lateness: [Double] = []          // presented - due, per presented slot (seconds)
+  1184	    var commitLate: [Double] = []        // commit - due, per slot with a commit time
+  1185	    var drawableWait: [Double] = []      // per presented slot, when the Presenter reports it
+  1186	
+  1187	    /// Reads the trace CSV by header name. A predicted slot = unique (epoch, fraction) among kind=predicted rows (the Pipeline writes one row per slot).
+  1188	    /// Presented when some row has a presented time; otherwise its missReason decides: "motion ..." = deliberate hold, anything else = a miss.
+  1189	    static func parse(_ path: String) -> TTrace? {
+  1190	        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+  1191	        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).filter { !$0.hasPrefix("#") }
+  1192	        guard let head = lines.first else { return nil }
+  1193	        let cols = csvSplit(String(head))
+  1194	        func col(_ n: String) -> Int? { cols.firstIndex(of: n) }
+  1195	        guard let kc = col("kind"), let ec = col("epoch"), let fc = col("fraction"), let dc = col("due"), let pc = col("presented"), let mc = col("miss_reason") else { return nil }
+  1196	        let cc = col("commit"), wc = col("drawable_wait")
+  1197	        var t = TTrace()
+  1198	        var slot: [String: (late: Double?, commit: Double?, wait: Double?, reasons: Set<String>)] = [:]
+  1199	        var presents: [(Double, UInt64)] = []
+  1200	        for l in lines.dropFirst() {
+  1201	            let f = csvSplit(String(l))
+  1202	            guard f.count == cols.count, let epoch = UInt64(f[ec]) else { continue }
+  1203	            let presented = Double(f[pc])
+  1204	            if let p = presented { presents.append((p, epoch)) }
+  1205	            guard f[kc] == "predicted" else { continue }
+  1206	            let key = "\(epoch)/\(f[fc])"
+  1207	            var s = slot[key] ?? (nil, nil, nil, [])
+  1208	            let due = Double(f[dc])
+  1209	            if let p = presented, let d = due { s.late = p - d }
+  1210	            if let c = cc.flatMap({ Double(f[$0]) }), c > 0, let d = due { s.commit = c - d }
+  1211	            if let w = wc.flatMap({ Double(f[$0]) }), presented != nil { s.wait = w }
+  1212	            if !f[mc].isEmpty { s.reasons.insert(f[mc]) }
+  1213	            slot[key] = s
+  1214	        }
+  1215	        t.slots = slot.count
+  1216	        for (_, s) in slot {
+  1217	            if let c = s.commit { t.commitLate.append(c) }
+  1218	            if let w = s.wait { t.drawableWait.append(w) }
+  1219	            if let late = s.late { t.shown += 1; t.lateness.append(late); continue }
+  1220	            let hold = !s.reasons.isEmpty && s.reasons.allSatisfy { $0.hasPrefix("motion ") }
+  1221	            if hold { t.holds += 1; for r in s.reasons { t.holdReasons[r, default: 0] += 1 } }
+  1222	            else { for r in s.reasons { t.misses[r, default: 0] += 1 }; if s.reasons.isEmpty { t.misses["no presented row and no reason", default: 0] += 1 } }
+  1223	        }
+  1224	        var maxE: UInt64 = 0
+  1225	        for (_, e) in presents.sorted(by: { $0.0 < $1.0 }) { if e < maxE { t.stale += 1 } else { maxE = e } }
+  1226	        return t
+  1227	    }
+  1228	}
+  1229	
+  1230	/// Stand-in for a second GPU client (OBS): a separate queue running a compute kernel for about 4 ms, then idle 2 ms, repeating.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "nl -ba Player/Sources/Pipeline.swift | sed -n '212,514p'" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+   212	struct BitRing {
+   213	    private var a: [UInt8]
+   214	    private var head = 0
+   215	    private(set) var count = 0
+   216	    init(_ cap: Int) { a = Array(repeating: 0, count: cap) }
+   217	    mutating func push(_ x: Bool, _ y: Bool) {
+   218	        a[(head + count) % a.count] = (x ? 1 : 0) | (y ? 2 : 0)
+   219	        if count < a.count { count += 1 } else { head = (head + 1) % a.count }
+   220	    }
+   221	    mutating func clear() { head = 0; count = 0 }
+   222	    private func tally(_ bit: UInt8, _ k: Int) -> Int {
+   223	        var n = 0
+   224	        for i in max(0, count - k)..<count where a[(head + i) % a.count] & bit != 0 { n += 1 }
+   225	        return n
+   226	    }
+   227	    func countA(last k: Int) -> Int { tally(1, k) }
+   228	    func countB(last k: Int) -> Int { tally(2, k) }
+   229	}
+   230	
+   231	/// Fixed-capacity ring of doubles with an allocation-free median (insertion sort into a preallocated scratch).
+   232	struct MedianRing {
+   233	    private var buf: [Double], scratch: [Double]
+   234	    private var head = 0
+   235	    private(set) var count = 0
+   236	    init(_ cap: Int) { buf = Array(repeating: 0, count: cap); scratch = buf }
+   237	    mutating func push(_ v: Double) {
+   238	        buf[(head + count) % buf.count] = v
+   239	        if count < buf.count { count += 1 } else { head = (head + 1) % buf.count }
+   240	    }
+   241	    mutating func median() -> Double? {
+   242	        guard count > 0 else { return nil }
+   243	        for i in 0..<count {
+   244	            let v = buf[(head + i) % buf.count]
+   245	            var j = i
+   246	            while j > 0 && scratch[j - 1] > v { scratch[j] = scratch[j - 1]; j -= 1 }
+   247	            scratch[j] = v
+   248	        }
+   249	        return count % 2 == 1 ? scratch[count / 2] : (scratch[count / 2 - 1] + scratch[count / 2]) / 2
+   250	    }
+   251	    var values: [Double] { (0..<count).map { buf[(head + $0) % buf.count] } }   // summary only
+   252	}
+   253	
+   254	// MARK: - Pipeline
+   255	
+   256	final class Pipeline: @unchecked Sendable {
+   257	    private let c: Config
+   258	    private let video: Video, motion: Motion, presenter: Presenter, stream: StreamOut?, audio: AudioOut?, log: Trace
+   259	    private let q = DispatchQueue(label: "pipeline", qos: .userInteractive)
+   260	    private let timerQ = DispatchQueue(label: "pipeline.slots", qos: .userInteractive)
+   261	
+   262	    private struct Stats {
+   263	        var delivered = 0, distinct = 0, duplicates = 0, dupShown = 0, dupHeld = 0, cuts = 0, lockGains = 0, lockLosses = 0
+   264	        var predictCalls = 0, slotsRequested = 0, ready = 0, armed = 0
+   265	        var missLate = 0, missNotReady = 0, missNoTimer = 0, notPresented = 0, superseded = 0, staleReady = 0, evicted = 0
+   266	        var suppressions = 0, restores = 0, faults = 0, motionHold = 0, otherEnd = 0
+   267	        var skipUnlocked = 0, skipCut = 0, skipGap = 0, skipSuppressed = 0, skipNoPrev = 0
+   268	        var realShown = 0, predShown = 0, noPresentedTime = 0
+   269	    }
+   270	    /// One prediction slot from request to its single trace row. pending: asked Motion; armed: timer set;
+   271	    /// submitted: handed to the Presenter; done: row written.
+   272	    private enum SlotState { case pending, armed, submitted, done }
+   273	    private struct SlotRec {
+   274	        var epoch: UInt64 = 0, srcID: UInt64 = 0
+   275	        var arrival = 0.0, period = 0.0, fraction = 0.0, due = 0.0, alpha = 0.0, ready = 0.0, motionMs = 0.0
+   276	        var state = SlotState.done
+   277	    }
+   278	    private final class SlotTimer {
+   279	        let source: DispatchSourceTimer; var pic: Picture?; var rec = 0
+   280	        init(_ s: DispatchSourceTimer) { source = s }
+   281	    }
+   282	
+   283	    // q state
+   284	    private var det = Cadence()
+   285	    private var prevDistinct: Frame?
+   286	    private var lastReal: Picture?            // one retained reference, for R / gen-off restore
+   287	    private var restoredEpoch: UInt64 = 0, restoredID: UInt64 = .max
+   288	    private var genOn: Bool
+   289	    private var factor: Int
+   290	    private var strength: Double
+   291	    private var trimMs: Double
+   292	    private var suppressedUntil = -Double.infinity
+   293	    private var generatedForPrev = false
+   294	    private var stopped = false
+   295	    private var recs = [SlotRec](repeating: SlotRec(), count: 64)
+   296	    private var recNext = 0
+   297	    private var cur: [Int] = []               // slot records of the current generation epoch
+   298	    private var slotEpoch: UInt64 = 0         // epoch for which predict() was last issued
+   299	    private var motionBase: [String: Int] = [:]  // Motion.stats when predict() was issued
+   300	    private var epochArrival = 0.0            // arrival of the current epoch's distinct frame
+   301	    private var st = Stats()
+   302	    private var ptsIDs = [UInt64](repeating: .max, count: 64), ptsVals = [Double](repeating: 0, count: 64)
+   303	    private var vRing = MedianRing(32)
+   304	    private var lastVTime = 0.0
+   305	    private var latReal = MedianRing(8192), latPred = MedianRing(8192), latePred = MedianRing(8192)
+   306	
+   307	    // gate state (shared with timerQ)
+   308	    private let gate = NSLock()
+   309	    private var epoch: UInt64 = 0
+   310	    private var timers: [SlotTimer] = []
+   311	    private var predSubmitted = 0, timerStale = 0
+   312	
+   313	    init(_ c: Config, video: Video, motion: Motion, present: Presenter, stream: StreamOut?, audio: AudioOut?, log: Trace) {
+   314	        self.c = c; self.video = video; self.motion = motion; self.presenter = present
+   315	        self.stream = stream; self.audio = audio; self.log = log
+   316	        genOn = c.gen > 1
+   317	        factor = c.gen > 1 ? c.gen : 2
+   318	        strength = c.strength
+   319	        trimMs = c.audioTrimMs
+   320	        cur.reserveCapacity(4)
+   321	        for i in 0..<8 {
+   322	            let t = DispatchSource.makeTimerSource(flags: .strict, queue: timerQ)
+   323	            t.setEventHandler { [weak self] in self?.fire(i) }
+   324	            t.resume()
+   325	            timers.append(SlotTimer(t))
+   326	        }
+   327	    }
+   328	
+   329	    // MARK: inputs
+   330	
+   331	    func ingest(_ f: Frame) {
+   332	        video.prepare(f) { [weak self] pic, mad in
+   333	            guard let self else { pic.lease.release(); return }
+   334	            self.q.async { self.onPrepared(f, pic, mad) }
+   335	        }
+   336	    }
+   337	
+   338	    func ingestAudio(_ a: AudioChunk) { audio?.push(a) }
+   339	
+   340	    func apply(_ a: Action) {
+   341	        if case .quit = a { stop(); return }
+   342	        q.async { [self] in
+   343	            switch a {
+   344	            case .toggleGen: genOn.toggle(); if !genOn { restoreReal() }
+   345	            case .setFactor(let n):
+   346	                if n == 1 { genOn = false; restoreReal() } else if n == 2 || n == 4 { factor = n; genOn = true }
+   347	            case .strength(let d): strength = min(2, max(0, strength + d))
+   348	            case .realOnly: genOn = false; restoreReal()
+   349	            case .toggleSync, .toggleHUD: presenter.apply(a)
+   350	            case .audioTrim(let ms): trimMs += ms; audio?.trim(ms / 1000)
+   351	            case .quit: break
+   352	            }
+   353	        }
+   354	    }
+   355	
+   356	    func stop() {
+   357	        q.sync {
+   358	            guard !stopped else { return }
+   359	            stopped = true
+   360	            gate.lock()
+   361	            epoch += 1
+   362	            cancelArmedLocked()
+   363	            gate.unlock()
+   364	            for t in timers { t.source.cancel() }
+   365	            for i in recs.indices where recs[i].state != .done { finish(i, "stopped") }   // one row per slot, even at exit
+   366	            lastReal?.lease.release(); lastReal = nil
+   367	            prevDistinct = nil
+   368	            cur.removeAll(keepingCapacity: true)
+   369	        }
+   370	    }
+   371	
+   372	    /// Capture fault (LiveSource.onFault via Main): drop all in-flight work and history; the cadence detector
+   373	    /// restarts cold, so the next delivered frame goes through as a distinct real.
+   374	    func sourceFault(_ reason: String) {
+   375	        q.async { [self] in
+   376	            guard !stopped else { return }
+   377	            gate.lock()
+   378	            epoch += 1
+   379	            cancelArmedLocked()
+   380	            presenter.invalidate(epoch)
+   381	            motion.invalidate(epoch)
+   382	            gate.unlock()
+   383	            endSlots(hostNow())
+   384	            prevDistinct = nil
+   385	            lastReal?.lease.release(); lastReal = nil
+   386	            det = Cadence()
+   387	            generatedForPrev = false
+   388	            st.faults += 1
+   389	            var e = Event(epoch: epoch); e.arrival = hostNow(); e.missReason = "source fault: \(reason)"
+   390	            log.record(e)
+   391	        }
+   392	    }
+   393	
+   394	    /// Presenter `shown` target. Does not own a reference: reads fields only.
+   395	    func shown(_ p: Picture, _ presented: Double?) {
+   396	        let kind = p.kind, ep = p.epoch, id = p.id, arrival = p.arrival, due = p.due, ready = p.ready
+   397	        let fraction = p.fraction, alpha = p.alpha
+   398	        let ci = presenter.commitInfo(epoch: ep, id: id, fraction: fraction)   // lead: commit time + drawable wait from the Presenter
+   399	        q.async { [self] in
+   400	            if kind == .real { st.realShown += 1 } else { st.predShown += 1 }
+   401	            if presented == nil { st.noPresentedTime += 1 }
+   402	            if kind == .predicted {
+   403	                // The slot's single trace row (fraction = k/f as requested, not Motion's strength-scaled value).
+   404	                if let i = findRec(ep, due) { finish(i, presented == nil ? "no presentedTime" : "", presented: presented, commit: ci) }
+   405	                if let pr = presented { latPred.push(pr - arrival); latePred.push(pr - due) }
+   406	                return
+   407	            }
+   408	            var e = Event(srcID: id, arrival: arrival, epoch: ep, kind: kind, fraction: fraction, alpha: alpha, due: due, ready: ready)
+   409	            e.presented = presented
+   410	            if let ci { e.commit = ci.commit; e.drawableWait = ci.drawableWait }
+   411	            e.audioTrimMs = trimMs
+   412	            log.record(e)
+   413	            guard let pr = presented, !(ep == restoredEpoch && id == restoredID) else { return }   // a restore re-shows an old frame
+   414	            latReal.push(pr - arrival)
+   415	            let k = Int(id % 64)
+   416	            if ptsIDs[k] == id, ptsVals[k].isFinite { vRing.push(pr - ptsVals[k]) }
+   417	            let now = hostNow()
+   418	            if now - lastVTime >= 0.5, vRing.count >= 3, let v = vRing.median() {
+   419	                lastVTime = now
+   420	                audio?.setVideoDelay(v)
+   421	            }
+   422	        }
+   423	    }
+   424	
+   425	    // MARK: real frames
+   426	
+   427	    private func onPrepared(_ f: Frame, _ pic: Picture, _ mad: Double) {
+   428	        if stopped { pic.lease.release(); return }
+   429	        let s = det.step(f.arrival, mad)
+   430	        let v = s.verdict
+   431	        st.delivered += 1
+   432	        if st.delivered == 1 { motion.prewarm(width: CVPixelBufferGetWidth(f.image), height: CVPixelBufferGetHeight(f.image)) }  // lead integration
+   433	        if s.flags.contains(.stateChange) { traceLock(s, f) }
+   434	        if v.cut { st.cuts += 1 }
+   435	        let now = hostNow()
+   436	        sweep(now)
+   437	        var ev = Event(srcID: f.id, pts: f.pts, arrival: f.arrival, distinct: v.distinct, locked: v.locked, cut: v.cut,
+   438	                       period: v.period, epoch: epoch, kind: .real, due: f.arrival, ready: pic.ready)
+   439	        ev.audioTrimMs = trimMs
+   440	        ev.audioUnderruns = audio?.underruns ?? 0
+   441	        let k = Int(f.id % 64)
+   442	        guard v.distinct else {
+   443	            st.duplicates += 1
+   444	            // A duplicate is skipped only inside an epoch we predicted for, before its period ends (the 2:2 midpoint
+   445	            // the prediction replaces). Otherwise it is shown as a real picture of the same epoch: no frame the
+   446	            // detector misjudges as a duplicate is ever lost, and Syphon keeps capture rate.
+   447	            let held = slotEpoch == epoch && f.arrival < epochArrival + v.period - 0.25 * det.slot
+   448	            if held {
+   449	                st.dupHeld += 1
+   450	                pic.lease.release()
+   451	            } else {
+   452	                st.dupShown += 1
+   453	                var p = pic
+   454	                p.due = f.arrival
+   455	                gate.lock()
+   456	                p.epoch = epoch
+   457	                p.lease.retain()
+   458	                presenter.submit(p)
+   459	                gate.unlock()
+   460	                stream?.publish(p)
+   461	                lastReal?.lease.release()
+   462	                lastReal = p
+   463	                ptsIDs[k] = f.id; ptsVals[k] = f.pts
+   464	            }
+   465	            log.record(ev)
+   466	            return
+   467	        }
+   468	        st.distinct += 1
+   469	
+   470	        // Real wins: new epoch, invalidate older work, show B now.
+   471	        var p = pic
+   472	        p.due = f.arrival
+   473	        gate.lock()
+   474	        epoch += 1
+   475	        cancelArmedLocked()
+   476	        presenter.invalidate(epoch)      // lead fix: Presenter drops epochs below the value passed
+   477	        motion.invalidate(epoch)         // lead integration: Motion skips slots of older epochs
+   478	        p.epoch = epoch
+   479	        p.lease.retain()                 // our lastReal reference
+   480	        presenter.submit(p)              // consumes the callback's reference
+   481	        gate.unlock()
+   482	        stream?.publish(p)
+   483	        lastReal?.lease.release()
+   484	        lastReal = p
+   485	        epochArrival = f.arrival
+   486	        endSlots(now)
+   487	        ptsIDs[k] = f.id; ptsVals[k] = f.pts
+   488	        ev.epoch = epoch
+   489	        log.record(ev)
+   490	
+   491	        // Verify the previous pair's full-step forecast against this C.
+   492	        if let ok = motion.verify(f), !ok, c.verify, generatedForPrev, now >= suppressedUntil {
+   493	            suppressedUntil = now + 1
+   494	            st.suppressions += 1
+   495	            let from = det.state
+   496	            det.dropLock()
+   497	            if from != det.state { st.lockLosses += 1 }
+   498	            var e = Event(srcID: f.id, arrival: f.arrival, epoch: epoch); e.missReason = "suppress 1s (verify)"
+   499	            log.record(e)
+   500	        }
+   501	
+   502	        let gap = prevDistinct.map { f.arrival - $0.arrival }
+   503	        let suppressed = now < suppressedUntil
+   504	        generatedForPrev = false
+   505	        if Self.shouldGenerate(v, gap: gap, factor: factor, enabled: genOn, suppressed: suppressed), let a = prevDistinct {
+   506	            let fN = Double(factor)
+   507	            let mult = c.strength > 0 ? strength / c.strength : 0
+   508	            var slots: [(fraction: Double, due: Double)] = []
+   509	            slots.reserveCapacity(factor - 1)
+   510	            for k in 1..<factor {
+   511	                let fr = Double(k) / fN, due = f.arrival + Double(k) * v.period / fN
+   512	                slots.append((fr * mult, due))
+   513	                let i = newRec()
+   514	                recs[i] = SlotRec(epoch: epoch, srcID: f.id, arrival: f.arrival, period: v.period, fraction: fr, due: due, state: .pending)
+
+hook: PostToolUse
+hook: PostToolUse Completed
+ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:39 AM.
+ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:39 AM.
+tokens used
+51,756

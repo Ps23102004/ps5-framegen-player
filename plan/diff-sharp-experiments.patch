@@ -1,0 +1,222 @@
+--- scratch-hdr/Motion.swift.bak-sharp-2006	2026-11-30 20:06:34
++++ Sources/Motion.swift	2026-11-30 20:23:29
+@@ -57,8 +57,28 @@
+   uint interpolate;
+   uint pick;                        // interpolate: warp with the per-pixel picked vector (pick_vec) instead of the block field
+   float pickLam;                    // pick_vec tie-break toward the advected vector (SDR luma codes per low-res px)
++  uint cubic;                       // interpolate: Catmull-Rom luma samples at warped positions (sample_cr) instead of bilinear
++  uint one;                         // interpolate (experiment): agreeing warped samples take B alone instead of the t blend
++  float rcas;                       // interpolate: RCAS sharpen amount on moving pixels of the in-between (0 = off, 1 = FSR max)
+ };
+ constexpr sampler lin(coord::normalized, address::clamp_to_edge, filter::linear);
++
++// Catmull-Rom bicubic sample of the red channel from 9 bilinear taps, clamped to the 2x2 texels around uv (no overshoot rings).
++// A bilinear sample half a pixel off averages two pixels; warped in-betweens were measurably softer than real frames.
++static float sample_cr(texture2d<float> t, float2 uv) {
++  float2 sz = float2(t.get_width(), t.get_height());
++  float2 sp = uv * sz, tp = floor(sp - 0.5) + 0.5, f = sp - tp;
++  float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
++  float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
++  float2 w12 = w1 + w2;
++  float2 c0 = (tp - 1.0) / sz, c3 = (tp + 2.0) / sz, c12 = (tp + w2 / w12) / sz;
++  float r = 0.0;
++  r += (t.sample(lin, float2(c0.x, c0.y)).r * w0.x + t.sample(lin, float2(c12.x, c0.y)).r * w12.x + t.sample(lin, float2(c3.x, c0.y)).r * w3.x) * w0.y;
++  r += (t.sample(lin, float2(c0.x, c12.y)).r * w0.x + t.sample(lin, float2(c12.x, c12.y)).r * w12.x + t.sample(lin, float2(c3.x, c12.y)).r * w3.x) * w12.y;
++  r += (t.sample(lin, float2(c0.x, c3.y)).r * w0.x + t.sample(lin, float2(c12.x, c3.y)).r * w12.x + t.sample(lin, float2(c3.x, c3.y)).r * w3.x) * w3.y;
++  float4 g = t.gather(lin, uv);
++  return clamp(r, min(min(g.x, g.y), min(g.z, g.w)), max(max(g.x, g.y), max(g.z, g.w)));
++}
+ inline float hdrLuma(float raw, constant P& p) {
+   return (16.0 + 219.0 * toSDR(float3((raw - p.yOff) * p.yScale), p.transfer & ~32u, p.hdrPeak, p.hdrWhite).g) / 255.0;   // SDR luma
+ }
+@@ -446,11 +466,13 @@
+   }
+ 
+   bool bgra = p.layout == 3u;
+-  float3 a = w < 1.0 ? A.sample(lin, au).rgb : float3(0.0);
+-  float3 b = w > 0.0 ? B.sample(lin, bu).rgb : float3(0.0);
++  bool cr = p.cubic == 1u && !bgra;   // luma plane only; chroma (half size) stays bilinear
++  float3 a = w < 1.0 ? (cr && any(au != uv) ? float3(sample_cr(A, au), 0.0, 0.0) : A.sample(lin, au).rgb) : float3(0.0);
++  float3 b = w > 0.0 ? (cr && any(bu != uv) ? float3(sample_cr(B, bu), 0.0, 0.0) : B.sample(lin, bu).rgb) : float3(0.0);
+   if (warped) {
+     float3 luma = float3(0.2126, 0.7152, 0.0722);
+     float delta = bgra ? abs(dot(a - b, luma)) * 219.0 : abs(a.r - b.r) * (255.0 * p.lumaScale);
++    if (delta <= p.pix1 && p.one == 1u) w = 1.0;
+     if (delta > p.pix1) {
+       if (bTrusted) w = 1.0;
+       else {   // endpoints disagree and the vector is not trusted: unwarped cross-fade, never a rejected vector (Astra P2)
+@@ -471,6 +493,24 @@
+   outT.write(float4(v, 1.0), gid);
+ }
+ 
++// RCAS sharpen after AMD FidelityFX FSR 1 (MIT), re-implemented: per channel the strongest negative lobe that keeps the 4-tap
++// cross result inside [0,1], capped at 0.1875 and scaled by p.rcas. Only where the in-between moved (vector != 0); static
++// pixels stay equal to the real frame.
++kernel void sharpen_rcas(texture2d<float, access::read> S [[texture(0)]], texture2d<float> V [[texture(1)]],
++                         texture2d<float, access::write> outT [[texture(2)]], constant P& p [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
++  if (gid.x >= p.fullW || gid.y >= p.fullH) return;
++  float3 e = S.read(gid).rgb;
++  float2 uv = (float2(gid) + 0.5) / float2(p.fullW, p.fullH);
++  if (gid.x == 0 || gid.y == 0 || gid.x + 1 >= p.fullW || gid.y + 1 >= p.fullH || all(V.sample(lin, uv).xy == 0.0)) {
++    outT.write(float4(e, 1.0), gid); return;
++  }
++  float3 b = S.read(gid - uint2(0, 1)).rgb, d = S.read(gid - uint2(1, 0)).rgb, f = S.read(gid + uint2(1, 0)).rgb, h = S.read(gid + uint2(0, 1)).rgb;
++  float3 mn = min(min(b, d), min(f, h)), mx = max(max(b, d), max(f, h));
++  float3 l3 = max(-mn / max(4.0 * mx, 1e-4), (1.0 - mx) / min(4.0 * mn - 4.0, -1e-4));
++  float lobe = clamp(max(l3.r, max(l3.g, l3.b)), -0.1875, 0.0) * p.rcas;
++  outT.write(float4(saturate((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0)), 1.0), gid);
++}
++
+ // plain conversion (no motion): the reference the warp must equal at alpha 0 / frozen pixels. Same maths as syphon_spike (sampler based).
+ kernel void convert_plain(texture2d<float> T0 [[texture(0)]], texture2d<float> T1 [[texture(1)]], texture2d<float, access::write> outT [[texture(2)]],
+                           constant P& p [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+@@ -524,6 +564,9 @@
+     var interpolate: UInt32 = 0
+     var pick: UInt32 = 0
+     var pickLam: Float = 1
++    var cubic: UInt32 = 0
++    var one: UInt32 = 0
++    var rcas: Float = 0
+ }
+ 
+ // MARK: - Source frame wrapper
+@@ -925,7 +968,7 @@
+         let lib = try GPU.shared.library(source: motionShaderSource.replacingOccurrences(of: "__SR__", with: "\(r)"))
+         var m: [String: MTLComputePipelineState] = [:]
+         for n in ["down_yuv", "down_bgra", "luma_to_rgha", "block_match", "block_refine", "field_pred", "field_clean", "resid_conf", "age_update", "field_advect", "warp",
+-                  "warp_interpolate", "convert_plain", "forecast_low", "verify_sum", "pick_vec"] {
++                  "warp_interpolate", "convert_plain", "forecast_low", "verify_sum", "pick_vec", "sharpen_rcas"] {
+             guard let f = lib.makeFunction(name: n) else { throw PlayerError.gpu("Motion: shader function \(n) missing") }
+             do { m[n] = try dev.makeComputePipelineState(function: f) } catch { throw PlayerError.gpu("Motion: pipeline \(n): \(error)") }
+         }
+@@ -1081,6 +1124,12 @@
+     /// Interpolation per-pixel vector pick (pick_vec), on by default. PS5_PICK=0 turns it off (block field as before); PS5_PICKP=lambda.
+     static let pickOn = ProcessInfo.processInfo.environment["PS5_PICK"] != "0"
+     static let pickLam = Float(ProcessInfo.processInfo.environment["PS5_PICKP"] ?? "") ?? 1
++    /// Interpolation Catmull-Rom luma sampling at warped positions (sample_cr). PS5_CUBIC=1 on, 0 off.
++    static let cubicOn = ProcessInfo.processInfo.environment["PS5_CUBIC"] == "1"
++    static let oneOn = ProcessInfo.processInfo.environment["PS5_ONE"] == "1"
++    /// RCAS sharpen amount for in-betweens (sharpen_rcas); PS5_RCAS=0..1, 0 = off.
++    static let rcasAmt = max(0, min(1, Float(ProcessInfo.processInfo.environment["PS5_RCAS"] ?? "") ?? 0))
++    private var rcasTmp: MTLTexture?
+ 
+     /// Edge-check thresholds in 8-bit luma codes (smoothstep from .0 to .1). PS5_EDGE="a,b" overrides for tuning runs.
+     static let edgeT: (Float, Float) = {
+@@ -1092,6 +1141,8 @@
+         guard let e = cb.makeComputeCommandEncoder() else { return }
+         var m = baseMP(); ft.apply(&m); m.alpha = alpha
+         m.interpolate = interpolate ? 1 : 0
++        m.cubic = interpolate && Motion.cubicOn ? 1 : 0
++        m.one = interpolate && Motion.oneOn ? 1 : 0
+         if cfg.edgeCheck || interpolate { m.pix0 = Motion.edgeT.0; m.pix1 = Motion.edgeT.1 }
+         setP(e, m)
+         if !interpolate || (alpha > 0 && alpha < 1) {
+@@ -1106,11 +1157,27 @@
+             e.setTexture(slotField, index: 3); e.setTexture(pixField, index: 4)
+             dispatch(e, "pick_vec", lw, lh)
+         }
++        // RCAS: the warp writes a scratch texture, sharpen_rcas writes the target.
++        var sharpenFrom: MTLTexture? = nil
++        if interpolate && Motion.rcasAmt > 0 && alpha > 0 && alpha < 1 {
++            if rcasTmp?.width != target.width || rcasTmp?.height != target.height || rcasTmp?.pixelFormat != target.pixelFormat {
++                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: target.pixelFormat, width: target.width, height: target.height, mipmapped: false)
++                d.usage = [.shaderRead, .shaderWrite]; d.storageMode = .private
++                rcasTmp = GPU.shared.device.makeTexture(descriptor: d); rcasTmp?.label = "motion.rcas"
++            }
++            sharpenFrom = rcasTmp
++        }
+         e.setTexture(ft.t0, index: 0); e.setTexture(ft.t1, index: 1); e.setTexture(slotField, index: 2); e.setTexture(confTex, index: 3)
+-        e.setTexture(ageTex[ageCur], index: 4); e.setTexture(target, index: 5); e.setTexture(baseField, index: 6)
++        e.setTexture(ageTex[ageCur], index: 4); e.setTexture(sharpenFrom ?? target, index: 5); e.setTexture(baseField, index: 6)
+         e.setTexture(ftA.t0, index: 7)
+         if interpolate { e.setTexture(ftA.t1, index: 8); e.setTexture(pixField, index: 9) }
+         dispatch(e, interpolate ? "warp_interpolate" : "warp", ft.width, ft.height)
++        if let src = sharpenFrom {
++            m.rcas = Motion.rcasAmt
++            setP(e, m)
++            e.setTexture(src, index: 0); e.setTexture(pick ? pixField : slotField, index: 1); e.setTexture(target, index: 2)
++            dispatch(e, "sharpen_rcas", target.width, target.height)
++        }
+         e.endEncoding()
+     }
+ 
+--- scratch-hdr/Tests.swift.bak-sharp-2006	2026-11-30 20:06:34
++++ Sources/Tests.swift	2026-11-30 20:24:17
+@@ -178,6 +178,7 @@
+         var stats = ""
+         var diag = (moving: 0.0, sat: 0.0, changed: 0.0, meanConf: 0.0)   // Motion.lastDiag for this pair (low-res pixels)
+         var madAC42 = 0.0, madAC84 = 0.0   // raw luma MAD between the frames the in-between spans (A,C), 4x2 and 8x4 grids
++        var sharp = Double.nan, kept = Double.nan, shift = [0.0, 0.0, 0.0]   // TMetrics.detail on moving pixels: detail ratio predicted/real, mean RGB shift
+         var gain: Double { pred.pooled - rep.pooled }
+         var win: Bool { pred.pooled > rep.pooled }
+         var cls: String { madBC < 1 ? "static" : madBC > 30 ? "cut" : "moving" }
+@@ -265,6 +266,7 @@
+             r.rep = TMetrics.score(bI.p, cI.p, luma[0].p, luma[2].p, w: w, h: h, hud: hud)
+             r.pred = TMetrics.score(pred.p, cI.p, luma[1].p, luma[2].p, w: w, h: h, hud: hud)
+             r.artifact = TMetrics.worseThanRepeat(pred.p, bI.p, cI.p, w: w, h: h)
++            (r.sharp, r.kept, r.shift) = TMetrics.detail(pred.p, cI.p, luma[1].p, luma[2].p, luma[0].p, w: w, h: h)
+             rows.append(r)
+             if let ff = ff, let sbs = sbs {   // video frames from this pair: [real B | real B], then [real B | predicted midpoint]
+                 do {
+@@ -288,11 +290,11 @@
+         var csv = "pair,idA,idB,idC,tB_s,madBC,class,forecast_ms,fallback,fallback_reasons,"
+             + "rep_psnr_r,rep_psnr_g,rep_psnr_b,rep_psnr_rgb,rep_ssim,rep_hudBL,rep_hudTR,"
+             + "pred_psnr_r,pred_psnr_g,pred_psnr_b,pred_psnr_rgb,pred_ssim,pred_hudBL,pred_hudTR,gain_db,win,"
+-            + "artifact_ppm,moving,sat,changed,meanconf,mad_ac42,mad_ac84\n"
++            + "artifact_ppm,moving,sat,changed,meanconf,mad_ac42,mad_ac84,detail_ratio,detail_kept,shift_r,shift_g,shift_b\n"
+         for r in rows {
+             csv += "\(r.idx),\(r.ids.0),\(r.ids.1),\(r.ids.2),\(fmt(r.tB, 4)),\(fmt(r.madBC, 3)),\(r.cls),\(fmt(r.ms, 2)),\(r.fallback ? 1 : 0),\(r.stats),"
+             for s in [r.rep, r.pred] { csv += "\(fmt(s.psnr[0], 3)),\(fmt(s.psnr[1], 3)),\(fmt(s.psnr[2], 3)),\(fmt(s.pooled, 3)),\(fmt(s.ssim, 5)),\(fmt(s.hud[0], 3)),\(fmt(s.hud[1], 3)),"  }
+-            csv += "\(fmt(r.gain, 3)),\(r.win ? 1 : 0),\(fmt(r.artifact, 0)),\(Int(r.diag.moving)),\(Int(r.diag.sat)),\(Int(r.diag.changed)),\(fmt(r.diag.meanConf, 4)),\(fmt(r.madAC42, 3)),\(fmt(r.madAC84, 3))\n"
++            csv += "\(fmt(r.gain, 3)),\(r.win ? 1 : 0),\(fmt(r.artifact, 0)),\(Int(r.diag.moving)),\(Int(r.diag.sat)),\(Int(r.diag.changed)),\(fmt(r.diag.meanConf, 4)),\(fmt(r.madAC42, 3)),\(fmt(r.madAC84, 3)),\(fmt(r.sharp, 4)),\(fmt(r.kept, 4)),\(r.shift.map { fmt($0, 3) }.joined(separator: ","))\n"
+         }
+         try csv.write(toFile: "\(dir)/pairs.csv", atomically: true, encoding: .utf8)
+ 
+@@ -384,6 +386,7 @@
+           repeat    : R \(fmt(m { $0.rep.psnr[0] }, 2)) G \(fmt(m { $0.rep.psnr[1] }, 2)) B \(fmt(m { $0.rep.psnr[2] }, 2)) RGB \(fmt(m { $0.rep.pooled }, 2)) dB, SSIM \(fmt(m { $0.rep.ssim }, 4)), HUD BL \(fmt(m { $0.rep.hud[0] }, 2)) TR \(fmt(m { $0.rep.hud[1] }, 2)) dB
+           predicted : R \(fmt(m { $0.pred.psnr[0] }, 2)) G \(fmt(m { $0.pred.psnr[1] }, 2)) B \(fmt(m { $0.pred.psnr[2] }, 2)) RGB \(fmt(m { $0.pred.pooled }, 2)) dB, SSIM \(fmt(m { $0.pred.ssim }, 4)), HUD BL \(fmt(m { $0.pred.hud[0] }, 2)) TR \(fmt(m { $0.pred.hud[1] }, 2)) dB
+           artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean \(fmt(m { $0.artifact }, 0)), p95 \(fmt(pct(s.map { $0.artifact }, 0.95), 0))
++          detail on moving pixels (mean |Laplacian| predicted / real, 1 = as sharp): \(fmt(s.filter { !$0.sharp.isNaN }.map { $0.sharp }.reduce(0, +) / Double(max(1, s.filter { !$0.sharp.isNaN }.count)), 3)), real detail kept \(fmt(s.filter { !$0.kept.isNaN }.map { $0.kept }.reduce(0, +) / Double(max(1, s.filter { !$0.kept.isNaN }.count)), 3)); mean RGB shift predicted - real: R \(fmt(m { $0.shift[0] }, 2)) G \(fmt(m { $0.shift[1] }, 2)) B \(fmt(m { $0.shift[2] }, 2)) codes
+           gain RGB mean \(fmt(m { $0.gain }, 2)) dB, median \(fmt(pct(s.map { $0.gain }, 0.5), 2)), p10 \(fmt(pct(s.map { $0.gain }, 0.1), 2)); SSIM gain \(fmt(m { $0.pred.ssim - $0.rep.ssim }, 4)); wins \(fmt(wins, 1))%
+         """
+     }
+@@ -1110,6 +1113,39 @@
+             }
+         }
+         return 1e6 * Double(counts.reduce(0, +)) / Double(w * h)
++    }
++
++    /// Moving pixels only (luma of ref and prev differ by > 8 codes): mean |Laplacian| of cand luma over that of ref luma
++    /// (1 = as sharp as the real frame, < 1 = softer), the share of the real frame's detail the candidate has at the same place
++    /// with the same sign (sum of min(|Lc|, |Lr|) where signs agree, over sum |Lr|; ghost edges do not count), and the mean signed
++    /// RGB difference cand - ref in codes. Added 2026-11-30.
++    static func detail(_ cand: UnsafePointer<UInt8>, _ ref: UnsafePointer<UInt8>, _ lc: UnsafePointer<UInt8>, _ lr: UnsafePointer<UInt8>,
++                       _ lp: UnsafePointer<UInt8>, w: Int, h: Int) -> (Double, Double, [Double]) {
++        let bands = 48
++        let out = UnsafeMutablePointer<Int>.allocate(capacity: bands * 7)
++        defer { out.deallocate() }
++        DispatchQueue.concurrentPerform(iterations: bands) { k in
++            var dc = 0, dr = 0, n = 0, sr = 0, sg = 0, sb = 0, kept = 0
++            for y in max(1, h * k / bands)..<min(h - 1, h * (k + 1) / bands) {
++                for x in 1..<(w - 1) {
++                    let i = y * w + x
++                    guard abs(Int(lr[i]) - Int(lp[i])) > 8 else { continue }
++                    let c = 4 * Int(lc[i]) - Int(lc[i - 1]) - Int(lc[i + 1]) - Int(lc[i - w]) - Int(lc[i + w])
++                    let r = 4 * Int(lr[i]) - Int(lr[i - 1]) - Int(lr[i + 1]) - Int(lr[i - w]) - Int(lr[i + w])
++                    dc += abs(c); dr += abs(r)
++                    if (c > 0) == (r > 0) { kept += min(abs(c), abs(r)) }
++                    n += 1
++                    let j = i * 4
++                    sr += Int(cand[j + 2]) - Int(ref[j + 2]); sg += Int(cand[j + 1]) - Int(ref[j + 1]); sb += Int(cand[j]) - Int(ref[j])
++                }
++            }
++            for (m, v) in [dc, dr, n, sr, sg, sb, kept].enumerated() { out[k * 7 + m] = v }
++        }
++        var t = [Int](repeating: 0, count: 7)
++        for k in 0..<bands { for m in 0..<7 { t[m] += out[k * 7 + m] } }
++        guard t[2] > 1000, t[1] > 0 else { return (.nan, .nan, [0, 0, 0]) }
++        let n = Double(t[2])
++        return (Double(t[0]) / Double(t[1]), Double(t[6]) / Double(t[1]), [Double(t[3]) / n, Double(t[4]) / n, Double(t[5]) / n])
+     }
+ 
+     static func psnr(_ sse: Double, _ n: Double) -> Double { sse <= 0 ? 100 : min(100, 10 * log10(255 * 255 * n / sse)) }

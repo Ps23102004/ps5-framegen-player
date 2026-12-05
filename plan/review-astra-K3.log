@@ -1,0 +1,2315 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /Users/parthsingh/Developer/ps5-framegen
+model: gpt-6.2-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a222c8-81f5-7ac1-b258-9c3700c08877
+--------
+user
+You are GPT 6.2 Astra, reviewer; you did not write this code. Read plan/task-K3-sol.md (the task given to GPT 6.2 Sol), plan/PLAN.md section 15, then research/probes/syphon_spike.swift (568 lines) and the Syphon headers in vendor/Frameworks/Syphon.framework/Headers (SyphonMetalServer.h, SyphonServerBase.h). Read-only. Find real defects only, each with file:line and a concrete failure: (1) format choice: does it pick an uncompressed 4:2:0/4:2:2 format at the requested size and >=59.9 fps, never a compressed or 20 fps one, and does it verify the active format after startRunning (the default preset can override it; check whether sessionPreset must be set to .inputPriority-equivalent on macOS or the format set after adding the input); (2) the NV12/420v -> BGRA Metal conversion: plane formats, chroma siting, BT.709 limited range matrix, colour attachments, scaling to the publish size, texture lifetime (CVMetalTexture kept alive until the command buffer completes); (3) Syphon API use matches the header exactly (publishFrameTexture on the command buffer, flipped flag, server lifetime, stop on exit); (4) frame-age math (PTS to host clock conversion); (5) no blocking or allocation in the capture callback that could add latency; (6) clean exit on SIGINT/--seconds and on device loss. End with 'Accept: yes / no' and smallest fixes. Under 600 words.
+warning: Codex could not update marketplace `citrolabs`: git ls-remote marketplace source failed with status exit status: 128: remote: Repository not found.
+fatal: repository 'https://github.com/citrolabs/safari-browser-use.git/' not found
+warning: Exceeded skills context budget. All skill descriptions were removed and 56 additional skills were not included in the model-visible skills list.
+hook: SessionStart
+hook: SessionStart Completed
+codex
+I’ll use the engineering-checklists review skill and check each finding against the spike, the vendored Syphon headers, and the relevant Apple API contracts. I’ll keep the review read-only.
+exec
+/bin/zsh -lc 'cat ~/.agents/CAPABILITIES/INDEX.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/SKILL.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat plan/task-K3-sol.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat "/Users/parthsingh/Documents/Omi/AI-Brain-Vault/06 - AI Setup/Engineering-Brain/ROUTING-CONSTITUTION.md"' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# Capability Index: read this BEFORE planning
+
+> **Consolidated 2026-11-11.** Hub skills were folded into 10 category routers. `skill:ROUTER→NAME` means: load the `ROUTER` skill, then read `~/.agents/skills/ROUTER/references/NAME/SKILL.md`. Archived skills live in `~/.agents/skills/_archive/` (restore = move back + `skills-sync`). Map: `~/.agents/skills/_consolidation-map.json`.
+> Also 2026-11-11: claude-mem fully removed (plugin, cache, CLI, ~/.claude-mem). explanatory-output-style disabled. Installed: Rectangle, Maccy (casks), trufflehog 3.99.8 (`trufflehog git file://. --results=verified` checks which leaked keys are live). earshot cloned from the original `Leonxlnx/earshot` (not the `dftcodedev` fork) at `~/Developer/earshot`, installed (`earshot` CLI 0.4.1 + `mcp:earshot` in Claude, user scope). tdd-guard 1.7.0 CLI installed (pinned). Enable per project with `cd <project> && tdd-guard-enable` (writes hooks to .claude/settings.local.json using the pinned binary; the official plugin runs `npx tdd-guard@latest`, so it is NOT used). Then set up the test reporter for that framework. Guard is ON by default once hooked and costs an extra Sonnet call per edit; `tdd-guard off` in a prompt disables it. TimesFM 3.0.2 (zero-shot time-series forecasting, torch 2.15, Apple MPS on): `~/ai-tools/timesfm/.venv/bin/python` (classes `TimesFM3Forecaster`, `TimesFM_2p5_200M_torch`; weights download from Hugging Face on first use).
+> Model/effort policy (Anthropic guidance + Parth's rules): `CAPABILITIES/model-effort-policy.md` is the single source. Enforced by effort-optimizer (judge prompt), model-router (subagent tiers) and the Laya server rules. Check Laya against it: `python3 ~/Developer/ai-tools/laya-decision-engine/policy/check.py [heldout.jsonl]` (use `"stateless":true` in /route requests for repeatable results). Laya server runs under launchd (`com.parth.route-brain`) behind the wake-proxy on :8789; restart by killing the pid from `curl :8789/`. Retraining Laya needs the SSD training data (not mounted); CDA is blocked on its missing question schema.
+> 2026-11-11 decisions: kept Deep-Live-Cam, Agent Reach, API Anything, site-replica pack (use only on your own accounts and content; Agent Reach and API Anything carry platform-terms/ban risk). Semantic cache: OmniRoute (MIT) already has one (`semanticCacheEnabled=true`, TTL 30 min, 100 entries) but it is exact-match at temperature 0, so it shows 0 hits / 61 misses; nothing built. Ownership (no overlaps): effort = `effort-optimizer@local-mods` (merged: pack's switcher + Haiku judge + route-brain risk floor/frustration bump + free skip for acks); subagent model = `model-router@token-saving-mods`; other models = route-brain `worker` tool only; cache = `cache-clock` (cache-tax removed); big reads = `input-router`; screenshots = `efficient-browser-use`; long chats = `handoff` mod (auto) + `agent-handoff` skill (manual multi-model checkpoint); web = wigolo first, `research-router` compresses WebSearch results and runs /research-router briefs. Laya server (:8789) no longer auto-starts; only `deep route`/laya-router use it.
+
+For every AI agent on this Mac (Claude Code, Codex, Prime Agent, domni, Hermes, agy). Goal: know what exists, what to pick, what is broken, so the plan uses the best tool the first time.
+
+Folder: `~/.agents/CAPABILITIES/` (symlink to this directory). Machine-readable list of everything installed: `_inventory.json` (regenerate: `capabilities-inventory`).
+
+## How to use
+1. Classify the task, open the ONE matching file below (two at most). Do not load all of them.
+2. Use its "Pick the tool" table: first match wins. Typed names (skill:, mcp:, cli: prefixes) are exact.
+3. Check "Do not use / known broken" before relying on a tool.
+4. Policy, risk, model choice live in [[ROUTING-CONSTITUTION]], [[TOOL-ROUTING]], [[MODEL-ROUTING]]. Kind-of-tool rule (skill vs MCP vs plugin): [[SKILL-PLUGIN-MCP-MAP]].
+
+## Domain files
+| Task | File |
+|---|---|
+| Which harness / model gateway / launcher | [[HARNESSES]] |
+| Remember, recall, vault, project context | [[memory-and-recall]] |
+| Web search, fetch, library docs, read a GitHub repo | [[web-research-and-repos]], [[github-as-filesystem]] |
+| Drive or test a browser | [[browser-automation]] |
+| Understand / navigate / refactor code | [[code-intelligence]] |
+| Plan, implement, review, commit | [[coding-workflow-and-review]] |
+| Tests, QA, performance | [[testing-and-qa]] |
+| Security (own code, third-party skills, pentest) | [[security]] |
+| UI / UX / visual design | [[design-ui]] |
+| Video, motion graphics, films, animation | [[motion-video-and-film]] |
+| TTS, STT, voice clone, audio QA | [[voice-audio]] |
+| PDF/Office/Docs/Sheets/Slides, diagrams | [[documents-and-office]] |
+| Deploy, Vercel, Supabase, Docker, launchd | [[deploy-and-infra]] |
+| iOS, Android, Fire TV, Expo | [[mobile-and-devices]] |
+| Build with LLMs, pick models, local models, decision models | [[ai-engineering-and-models]], [[local-model-routing]] |
+| Improve agents over time (Google Harness2) | [[harness2-guide]] |
+| Reverse engineering | [[reverse-engineering]] |
+| Operate GUI apps / computer use | [[computer-use-agent]] |
+| Writing, social, research | [[writing-social-and-research]] |
+| Windows games on Mac | [[gaming]] |
+
+- Lookup of EVERYTHING (every skill, pack, plugin skill, MCP per harness, CLI, live models): [[ARSENAL]]. Grep it; do not load it whole.
+- Universal skill `capabilities` (in every harness) tells any agent to start here.
+
+## Rules that hold everywhere
+- Skills live once in `~/.agents/skills`; `skills-sync` mirrors them into every harness. Opt-in packs: `skills-sync --packs`, enable with `skills-sync --enable <pack>` (amazon-devices, mobile-expo, google-workspace-cli, instagram, site-replica, science).
+- Claude plugin skills (`plugin:skill`) and claude.ai connectors exist only in Claude Code. Other harnesses use the hub skill or MCP named in the same table.
+- One default per job. If two tools overlap, the file names the default and the exact case where the other wins.
+- The external SSD `/Volumes/Project Dev` is often unmounted: voice venvs, `oss-stack`, `ai-route`, `agent-design-kit` are dead until it is mounted.
+- Never print secrets. Dynamic security testing needs explicit authorization.
+- Weekly `ai-upgrade` keeps CLIs current, prunes caches, re-syncs skills and rewrites `_inventory.json`.
+
+ succeeded in 0ms:
+You are GPT 6.2 Sol, implementer for ONE bounded task. Read plan/PLAN.md sections 13, 14 and 15 first (mode C1, owner decision: our app is the only reader of the Elgato and feeds OBS through Syphon).
+
+Task K3-code: write `research/probes/syphon_spike.swift`, a single-file macOS app (AppKit, no window needed except an optional small status window) that:
+1. Opens the Elgato 4K S video device (localizedName contains "Elgato 4K S") as the SOLE reader. In this mode the app owns the card, so it MAY lock the device and set the format: flag `--format 2160p60|1440p60|1080p60` (default 1440p60) picks the device format with that size, the highest frame rate ≥ 59.9, and an uncompressed 8-bit 4:2:0 or 4:2:2 subtype if one exists (prefer '420v', then '420f', then '2vuy'/'yuvs'); list every candidate it saw (size, FourCC, rate range) and print the one chosen. Sets activeVideoMin/MaxFrameDuration to that format's minimum duration. Keeps the lock only while configuring. `alwaysDiscardsLateVideoFrames = true`, `videoSettings = [:]` (native), a dedicated serial delivery queue.
+2. For every delivered frame: converts the IOSurface-backed CVPixelBuffer to BGRA with Metal (CVMetalTextureCache on the Y and CbCr planes; shader compiled at runtime from a source string with `device.makeLibrary(source:)`, BT.709 limited-range matrix; honour the buffer's colour attachments for matrix/range), scaled to `--publish WxH` (default 2560x1440), and publishes it with `SyphonMetalServer` (server name "PS5 Capture", from vendor/Frameworks/Syphon.framework; read its header for the exact API) using `publishFrameTexture(_:on:imageRegion:flipped:)` on the same command buffer.
+3. Logs per frame to an in-memory ring and, at exit (SIGINT/`--seconds N`), writes a CSV and prints: delivered fps (to 0.001), drops (didDrop callbacks), frame age (callback host time − PTS converted to host time) p50/p99/max, GPU convert+publish time p50/p99, Syphon clients connected (server's `hasClients`), and the format actually active at start and at exit.
+4. Never prints or touches anything else: no OBS changes, no audio (the existing BlackHole helper keeps doing audio), no installs, no network.
+Build command in the first comment, e.g.:
+`xcrun swiftc -O -swift-version 5 -target arm64-apple-macos27.0 -F vendor/Frameworks -framework Syphon -Xlinker -rpath -Xlinker @executable_path/../../vendor/Frameworks research/probes/syphon_spike.swift -o research/probes/syphon_spike`
+(adjust the rpath so the binary finds vendor/Frameworks/Syphon.framework when run from the project root; verify with `otool -L` and by running it).
+Do not run it against a device (the Elgato is not attached now). Run it once with no device: it must exit cleanly with "Elgato 4K S not found" after printing the Syphon framework it loaded. Paste: build output (0 errors), `otool -L` lines, the no-device run, and a "Not done" list. The reviewer will be GPT 6.2 Astra.
+
+ succeeded in 0ms:
+---
+name: engineering-checklists
+description: "Engineering process checklists: spec, plan, TDD, debugging, code review, simplification, API design, git workflow, CI/CD, performance, observability, docs/ADRs, deprecation, launch readiness, idea grilling, evals, agent-harness hardening. Router: pick and read one reference on demand."
+---
+
+# engineering-checklists
+
+Router: one short entry in context; full skills live in `references/<name>/SKILL.md` and load on demand.
+
+## References
+| Reference | Use for |
+|---|---|
+| `spec-driven-development` | Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD ... |
+| `planning-and-task-breakdown` | Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels ... |
+| `incremental-implementation` | Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when pickin... |
+| `test-driven-development` | Drives development with tests using the red-green-refactor loop. Use when implementing any logic, fixing any bug, or changing any behavior. Use when y... |
+| `debugging-and-error-recovery` | Guides systematic root-cause debugging. Use when tests fail, builds break, something that worked yesterday broke, behavior doesn't match expectations,... |
+| `code-review-and-quality` | Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you n... |
+| `code-simplification` | Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or ... |
+| `api-and-interface-design` | Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST or GraphQL endpoin... |
+| `git-workflow-and-versioning` | Structures git workflow practices. Use when making any code change. Use when committing, branching, resolving conflicts, splitting uncommitted work in... |
+| `ci-cd-and-automation` | Automates CI/CD pipeline setup. Use when setting up or modifying build and deployment pipelines. Use when you need to automate quality gates, configur... |
+| `performance-optimization` | Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect performa... |
+| `observability-and-instrumentation` | Instruments code so production behavior is visible and diagnosable. Use when adding logging, metrics, tracing, or alerting. Use when shipping any feat... |
+| `documentation-and-adrs` | Records decisions and documentation. Use when you need to document an architecture decision (ADR) or the reasoning behind a design choice, when changi... |
+| `deprecation-and-migration` | Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation to another. Use ... |
+| `shipping-and-launch` | Prepares production launches. Use when preparing to deploy to production, or when asking what needs to be in place before shipping. Use when you need ... |
+| `source-driven-development` | Grounds every implementation decision in official documentation. Use when you want to verify an approach against the official docs before implementing... |
+| `frontend-ui-engineering` | Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implement... |
+| `browser-testing-with-devtools` | Tests in real browsers via Chrome DevTools MCP. Use when building or debugging anything that runs in a browser. Use when you need to inspect the DOM, ... |
+| `context-engineering` | Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you need to ... |
+| `doubt-driven-development` | Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when you want every assumption cross-examined before p... |
+| `constraint-driven-development` | Establishes a project's quality bar as a written contract and stops agents quietly lowering it. Interviews the user on which dimensions matter, suppli... |
+| `idea-refine` | Refines raw ideas into sharp, actionable concepts through structured divergent and convergent thinking. Use when an idea is still vague, when you need... |
+| `interview-me` | Extracts what the user actually wants instead of what they think they should want. Achieves this through one-question-at-a-time interview until ~95% c... |
+| `grill-me` | Matt Pocock's "Grill Me" skill. Interviews the user one question at a time before building code, writing emails, or creating presentations to ensure c... |
+| `karpathy-guidelines` | Behavioral guidelines to reduce common LLM coding mistakes. Use when writing, reviewing, or refactoring code to avoid overcomplication, make surgical ... |
+| `mattpocock-skills` | Matt Pocock's Agentic Engineering Workflow — Grill me -> Specs (SPEC.md) -> Tickets -> Build -> Review. |
+| `aar-skill` | After-Action Review (AAR) skill (cooper.simson). Reviews completed sessions, analyzes what broke or succeeded, fixes systemic bottlenecks, and saves d... |
+| `eval-design` | Build a production-grade AI Evaluation suite for any LLM feature or agent workflow. Implements the 4-step evaluation design methodology (task specific... |
+| `agent-harness-engineering` | Use when building or hardening an agent harness - Claude Code mods/plugins (hook modules, panes, status lines, multi-session "threads" helpers), bridg... |
+| `ship-software-ladder` | Use when a (possibly non-technical) user wants to build and sell/ship software with AI agents - deciding scope vs risk, building intent-first, definin... |
+| `google-official-skills` | Official Google Agent Skills — Cloud Run (idea to live app), Firebase (backend, auth, Firestore), and Gemini API integration patterns. |
+| `loopforge-devflow` | Tencent LoopForge DevFlow pieces: staged build/review/test loop, separate agents per stage, evidence-gated completion. Only on request. |
+
+## How to use
+1. Match the task to ONE row below (two at most). Read that `references/<name>/SKILL.md`; paths inside it are relative to that folder.
+2. Decide yourself. Ask the user a single multiple-choice question only when the intent is genuinely unclear and the answer changes the result.
+3. Skip the router entirely when the task is small and you already know how.
+
+## Rules
+These are checklists, not mandatory rituals. Small or obvious task: just do it well. Use a reference when the task is big, risky, or the user names the practice. Superpowers plugin skills (brainstorming, writing-plans, systematic-debugging) cover the same ground; prefer whichever is already loaded.
+
+ succeeded in 0ms:
+# Routing Constitution
+
+## Purpose
+
+Choose the **cheapest reliable capability for the current step**, then verify the outcome. Cost never overrides correctness, safety, maintainability, or a demonstrated quality requirement.
+
+This is a decision policy, not a fixed roster. Do not hardcode a permanent model-to-role mapping, force a local model through a task it cannot do, or run a council merely to appear agentic.
+
+## The routing loop
+
+For a meaningful request:
+
+1. **Classify** the work: research, specification, planning, implementation, debugging, review, design, browser/web, security, deployment, data, or memory. A request may have more than one class.
+2. **Retrieve context** in order: TencentDB if healthy → gbrain → canonical Obsidian notes. Canonical written documentation beats synthesized and episodic memory when they disagree. For a meaningful plan or decision boundary, the active primary model may ask the MiniCPM Local Experience / Retrieval / Context Worker Pool to package only the relevant retrieved evidence; MiniCPM is advisory, not the router or final decision maker.
+3. **Choose the tool first.** Prefer a deterministic or specialist tool over language-model reasoning.
+4. **Assess risk and reversibility.** Consider ambiguity, novelty, blast radius, security impact, and available verification.
+5. **Choose model and effort independently.** Select the lowest-cost fit with enough headroom for the actual step.
+6. **Execute minimally.** Re-route at the next meaningful stage rather than locking the whole task to one model or harness.
+7. **Verify with evidence.** Tests, type checks, builds, browser assertions, security checks, or acceptance criteria are stronger than a model's confidence.
+8. **Diagnose before retrying.** On failure, distinguish missing context, wrong tool, insufficient effort, model capability, ambiguous requirements, and implementation defects. Change the failed variable; do not repeat the same strategy blindly.
+
+## Effort levels
+
+| Level | Use for | Required response |
+|---|---|---|
+| E0 — tool only | Queries, conversions, inspection, test execution | Deterministic result; no speculative synthesis. |
+| E1 — light | Small edits, formatting, bounded lookup | Focused verification. |
+| E2 — standard | Normal feature work and ordinary debugging | Tests or equivalent task-specific proof. |
+| E3 — deep | Architecture, hard debugging, large refactors, security-sensitive changes | Plan, graph/impact context, and a deliberate review pass. |
+| E4 — critical | Irreversible, high-consequence, novel, or security-critical work | Strongest relevant verification and independent review when it adds real value. |
+
+## Multi-model policy
+
+Use one model by default. Add a second independent perspective only when it materially improves correctness, coverage, or wall-clock time: difficult architecture, high-impact security, hard debugging, a broad parallelizable change, or an independent review of a consequential diff.
+
+When a review seat exists, it must be independent of the implementation seat. Prefer a different model family only when it is actually available and useful. The reviewer is not a ritual: act on concrete findings, then re-verify.
+
+## Safety and change control
+
+- Inspect live configuration before changing it. Back up each file before modifying it.
+- Never silently install a tool, package, runtime, or external skill. New skills/plugins require source and permission review, including SkillSpector when available.
+- Do not expose credentials, log secret-bearing configuration, or create new paid API spend without explicit authorization.
+- Do not run dynamic security testing against any target without clear ownership or authorization.
+- Do not start a new daemon or framework when existing `ai-route`, `delegate`, OmniRoute, 9router, local runtimes, or harness-native mechanisms already cover the requirement.
+
+## Durable writeback
+
+For a durable decision, build, investigation, or incident, write a concise session note under the vault's allowed paths. Record the decision, evidence, implementation, verification, open thread, and reusable prompt. Do not create a competing task store or rewrite canonical vault truth from agent memory alone.
+
+## Tool ownership
+
+- **Requirements:** Spec Kit.
+- **Task state/dependencies:** Task Master.
+- **Engineering methodology and verification discipline:** Superpowers.
+- **Simplicity/YAGNI:** Ponytail.
+- **Repository comprehension:** Understand Anything when available.
+- **Dependency graph and impact:** GitNexus.
+- **Precise source navigation/editing:** Serena.
+- **Architecture graph:** Graphify.
+- **Structural diff review:** code-review-graph.
+- **Design specialist selection:** the existing unified design orchestrator.
+- **Browser QA:** Playwright, with gstack QA when that workflow is already in use.
+- **Memory:** TencentDB → gbrain → Obsidian.
+
+See [[TOOL-ROUTING]] and [[MODEL-ROUTING]] for the operational detail.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+exec
+/bin/zsh -lc "rg -n '"'^#{1,4} '"' plan/PLAN.md | tail -45" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "rg -n -i 'ps5-framegen|syphon_spike' /Users/parthsingh/.codex/memories/MEMORY.md" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+1:# Merged plan: lowest-latency PS5 → Mac player with frame generation, in sync
+6:## 1 Verdict
+13:## 2 Latency budget
+32:## 3 Sync design
+42:## 4 Architecture
+49:## 5 Measurement and pass bars
+62:## 6 Tasks
+81:## 7 Risks and cuts
+87:## 8 Questions for the owner
+94:## 9 What changed and why
+111:## 10 Final review edits (lead, after Astra's check of this merge: plan/review-astra-on-merged.md, 'OK to start T1-T4: yes')
+117:## 11 Owner answers (2026-11-28) and what they change
+124:## 12 Changes from the survey of existing projects (plan/survey.md, Claude Sonnet 5.5, 2026-11-28)
+136:## 13 Modes and new probes (from plan/brainstorm-astra.md and plan/brainstorm-fable.md; merged by the lead, 2026-11-28)
+157:## 14 Owner decisions, 2026-11-28 (later)
+166:## 15 Chain audit, Windows lessons, and who owns the card (from chain-astra.md, chain-fable.md, windows-research.md; merged by the lead, 2026-11-28)
+
+ exited 1 in 0ms:
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "sed -n '166,"'$p'"' plan/PLAN.md" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+## 15 Chain audit, Windows lessons, and who owns the card (from chain-astra.md, chain-fable.md, windows-research.md; merged by the lead, 2026-11-28)
+**Agreed by both planners:** OBS and its encoder are not in the play path; taking OBS off the card changes the player's median by ≈0 (E). What it changes: who sets the card's single USB format, one fewer 4K60 client, and safety. The real milliseconds are in the card (rows 2–3), the 240 Hz present (row 7) and sound (row 11, −90 ms by dropping the BlackHole ring for the player).
+**Windows research adds a reason to own the card:** a Mac app that opens a card without choosing a format can get AVFoundation's default `.high` preset — measured by Asuka at 20 fps and 57.4 ms frame age (software timing, github.com/kirinyoku/asuka), the same 20 fps reset FrameBoost warns of. Our no-write rule could land us there. Owning the card (b1) lets the app choose the format itself.
+**Card ownership, in order:** (b1) the app is the only reader, sets the format itself, and publishes frames to OBS through Syphon (OBS's `mac-syphon.plugin` is installed; the app needs the Syphon framework, BSD licence: **owner approval required**), with a fallback OBS scene keeping today's "PS5" source; (a) both read the card, if P4 passes and the owner declines Syphon. Rejected: OBS window capture of the app (worse stream, may force compositing), camera extension, NDI, the app streaming by itself (weeks of work, every bug on air).
+**Stream bonus with (b1):** the stream can get 30→60 fps interpolated frames on a second Syphon texture (stream delay does not matter), later, behind a switch, because it competes for the GPU.
+**Probe additions:**
+- K0 (inside P0): `AVCaptureDevice.formats` with FourCC per format, USB link speed, CMIO latency properties. 4K60 on a 5 Gbit/s link is probably compressed (arithmetic: 5.97 Gbit/s needed); if so, compare 2160p60 against 1440p60 on frame age before fixing mode C1 at 4K.
+- K1: capture_probe logs frame age (callback host time − PTS host time) for 2160p60 vs 1440p60, PS5 HDR on vs off, OBS on vs off, and the session preset/activeFormat before and after start.
+- K2: optical card delay — LG on Elgato passthrough next to the MacBook screen showing real-only capture, filmed at 240 fps, minus the measured built-in present path.
+- K3 (needs the owner's yes): Syphon spike — the app publishes the capture, OBS "Syphon Client" replaces "PS5" in a test scene; 30 min; render lag, drops, colour, app quit/restart.
+- P3 rows added: present on arrival vs on tick; `displaySyncEnabled = NO` (tearing; camera-checked, software timestamps only a lower bound); 2 drawables; direct-to-display verified in the Metal HUD; VRR one row only (worth ≤ 2 ms at 240 Hz, E; OLED VRR flicker risk).
+- Player sound: the app reads the card's audio itself with a small I/O buffer; OBS monitoring of "PS5 Audio" muted while playing. With (b1) the app also feeds BlackHole for OBS and the helper retires.
+- Provisional card delay for budgets: 17–25 ms (E, from Mac apps' software frame-age figures on other USB cards); replaced by K1/K2.
+Not adopted as targets: Veyra's 10–20 ms and Lossless Scaling's 41.7 ms (no method stated / PC games, not consoles). A locally built OBS plugin `mac-avcapture-pq.plugin` (cliprift) exists in the user plugin folder: not inspected, not touched.
+
+hook: PostToolUse
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/references/code-review-and-quality/SKILL.md ~/.agents/CAPABILITIES/coding-workflow-and-review.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'nl -ba research/probes/syphon_spike.swift | tail -n +301' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+---
+name: code-review-and-quality
+description: Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you need to assess code quality across multiple dimensions before it enters the main branch. Use when asked to review a diff or a pull request, even when the diff is pasted inline.
+---
+
+# Code Review and Quality
+
+## Overview
+
+Multi-dimensional code review with quality gates. Every change gets reviewed before merge — no exceptions. Review covers five axes: correctness, readability, architecture, security, and performance.
+
+**The approval standard:** Approve a change when it definitely improves overall code health, even if it isn't perfect. Perfect code doesn't exist — the goal is continuous improvement. Don't block a change because it isn't exactly how you would have written it. If it improves the codebase and follows the project's conventions, approve it.
+
+## When to Use
+
+- Before merging any PR or change
+- After completing a feature implementation
+- When another agent or model produced code you need to evaluate
+- When refactoring existing code
+- After any bug fix (review both the fix and the regression test)
+
+## The Five-Axis Review
+
+Every review evaluates code across these dimensions:
+
+### 1. Correctness
+
+Does the code do what it claims to do?
+
+- Does it match the spec or task requirements?
+- Are edge cases handled (null, empty, boundary values)?
+- Are error paths handled (not just the happy path)?
+- Does it pass all tests? Are the tests actually testing the right things?
+- Are there off-by-one errors, race conditions, or state inconsistencies?
+
+### 2. Readability & Simplicity
+
+Can another engineer (or agent) understand this code without the author explaining it?
+
+- Are names descriptive and consistent with project conventions? (No `temp`, `data`, `result` without context)
+- Is the control flow straightforward (avoid nested ternaries, deep callbacks)?
+- Is the code organized logically (related code grouped, clear module boundaries)?
+- Are there any "clever" tricks that should be simplified?
+- **Could this be done in fewer lines?** (1000 lines where 100 suffice is a failure)
+- **Are abstractions earning their complexity?** (Don't generalize until the third use case)
+- Would comments help clarify non-obvious intent? (But don't comment obvious code.)
+- Are there dead code artifacts: no-op variables (`_unused`), backwards-compat shims, or `// removed` comments?
+- **Is a new conditional bolted onto an unrelated flow?** That's a design smell, not a nit — push the logic into its own helper, state, or policy instead of tangling an existing path.
+- **Do repeated conditionals on the same shape appear?** They signal a missing model or dispatcher. A "temporary" branch is usually permanent debt.
+
+### 3. Architecture
+
+Does the change fit the system's design?
+
+- Does it follow existing patterns or introduce a new one? If new, is it justified?
+- Does it maintain clean module boundaries?
+- Is there code duplication that should be shared?
+- Are dependencies flowing in the right direction (no circular dependencies)?
+- Is the abstraction level appropriate (not over-engineered, not too coupled)?
+- **Does this refactor reduce complexity or just relocate it?** Count the concepts a reader must hold to follow the change. If a "cleaner" version leaves that count unchanged, it isn't cleaner — prefer the restructuring that makes whole branches, modes, or layers disappear over one that re-centralizes the same logic. Prefer deleting an abstraction to polishing it.
+- **Is feature-specific logic leaking into a shared or general-purpose module?** Keep logic in its owning layer, reuse the existing canonical helper instead of a near-duplicate, and don't normalize architectural drift.
+- **Are type boundaries explicit?** Question gratuitous `any`/`unknown`/optional/casts and silent fallbacks that paper over an unclear invariant — making the boundary explicit often makes the surrounding control flow simpler.
+
+### 4. Security
+
+For detailed security guidance, see `security-and-hardening`. Does the change introduce vulnerabilities?
+
+- Is user input validated and sanitized?
+- Are secrets kept out of code, logs, and version control?
+- Is authentication/authorization checked where needed?
+- Are SQL queries parameterized (no string concatenation)?
+- Are outputs encoded to prevent XSS?
+- Are dependencies from trusted sources with no known vulnerabilities?
+- Is data from external sources (APIs, logs, user content, config files) treated as untrusted?
+- Are external data flows validated at system boundaries before use in logic or rendering?
+
+### 5. Performance
+
+For detailed profiling and optimization, see `performance-optimization`. Does the change introduce performance problems?
+
+- Any N+1 query patterns?
+- Any unbounded loops or unconstrained data fetching?
+- Any synchronous operations that should be async?
+- Any unnecessary re-renders in UI components?
+- Any missing pagination on list endpoints?
+- Any large objects created in hot paths?
+
+## Structural Remedies
+
+When you flag a structural problem, propose the move — not just the problem. A review that only says "this is complex" leaves the author guessing. Reach for a named restructuring:
+
+- **Replace a chain of conditionals** with a typed model or an explicit dispatcher.
+- **Collapse duplicate branches** into a single clearer flow.
+- **Separate orchestration from business logic** so each reads on its own.
+- **Move feature-specific logic** out of a shared module into the package that owns the concept.
+- **Reuse the canonical helper** instead of a bespoke near-duplicate.
+- **Make a type boundary explicit** so downstream branching disappears.
+- **Delete a pass-through wrapper** that adds indirection without clarifying the API.
+- **Extract a helper, or split a large file** into focused modules.
+
+Prefer the remedy that removes moving pieces over one that spreads the same complexity around.
+
+## Change Sizing
+
+Small, focused changes are easier to review, faster to merge, and safer to deploy. Target these sizes:
+
+```
+~100 lines changed   → Good. Reviewable in one sitting.
+~300 lines changed   → Acceptable if it's a single logical change.
+~1000 lines changed  → Too large. Split it.
+```
+
+**Watch file size, not just diff size.** A small diff can still push a file past a healthy boundary — around 1000 *total* lines in a single file (distinct from the ~1000 *changed*-lines threshold above) is a common inspection signal, not a hard cap. When a change materially grows an already-large file, ask whether to extract helpers, subcomponents, or modules *first*, before piling more on. Decompose, then add.
+
+**What counts as "one change":** A single self-contained modification that addresses one thing, includes related tests, and keeps the system functional after submission. One part of a feature — not the whole feature.
+
+**Splitting strategies when a change is too large:**
+
+| Strategy | How | When |
+|----------|-----|------|
+| **Stack** | Submit a small change, start the next one based on it | Sequential dependencies |
+| **By file group** | Separate changes for groups needing different reviewers | Cross-cutting concerns |
+| **Horizontal** | Create shared code/stubs first, then consumers | Layered architecture |
+| **Vertical** | Break into smaller full-stack slices of the feature | Feature work |
+
+**When large changes are acceptable:** Complete file deletions and automated refactoring where the reviewer only needs to verify intent, not every line.
+
+**Separate refactoring from feature work.** A change that refactors existing code and adds new behavior is two changes — submit them separately. Small cleanups (variable renaming) can be included at reviewer discretion.
+
+## Change Descriptions
+
+Every change needs a description that stands alone in version control history.
+
+**First line:** Short, imperative, standalone. "Delete the FizzBuzz RPC" not "Deleting the FizzBuzz RPC." Must be informative enough that someone searching history can understand the change without reading the diff.
+
+**Body:** What is changing and why. Include context, decisions, and reasoning not visible in the code itself. Link to bug numbers, benchmark results, or design docs where relevant. Acknowledge approach shortcomings when they exist.
+
+**Anti-patterns:** "Fix bug," "Fix build," "Add patch," "Moving code from A to B," "Phase 1," "Add convenience functions."
+
+## Review Process
+
+### Step 1: Understand the Context
+
+Before looking at code, understand the intent:
+
+```
+- What is this change trying to accomplish?
+- What spec or task does it implement?
+- What is the expected behavior change?
+```
+
+### Step 2: Review the Tests First
+
+Tests reveal intent and coverage:
+
+```
+- Do tests exist for the change?
+- Do they test behavior (not implementation details)?
+- Are edge cases covered?
+- Do tests have descriptive names?
+- Would the tests catch a regression if the code changed?
+```
+
+Answer the last question by experiment, not by reading. Invert one condition the change adds (drop a negation, swap `&&` for `||`), run the suite, then restore the file from a copy. A mutation that stays green is a finding: name the test case that is missing. For a project-wide mutation score, see `constraint-driven-development`.
+
+### Step 3: Review the Implementation
+
+Walk through the code with the five axes in mind:
+
+```
+For each file changed:
+1. Correctness: Does this code do what the test says it should?
+2. Readability: Can I understand this without help?
+3. Architecture: Does this fit the system?
+4. Security: Any vulnerabilities?
+5. Performance: Any bottlenecks?
+```
+
+### Step 4: Categorize Findings
+
+Label every comment with its severity so the author knows what's required vs optional:
+
+| Prefix | Meaning | Author Action |
+|--------|---------|---------------|
+| *(no prefix)* | Required change | Must address before merge |
+| **Critical:** | Blocks merge | Security vulnerability, data loss, broken functionality |
+| **Nit:** | Minor, optional | Author may ignore — formatting, style preferences |
+| **Optional:** / **Consider:** | Suggestion | Worth considering but not required |
+| **FYI** | Informational only | No action needed — context for future reference |
+
+This prevents authors from treating all feedback as mandatory and wasting time on optional suggestions.
+
+**Lead with what matters.** Order findings by leverage: correctness and security first, then structural regressions and missed simplifications, then everything else. Don't bury a real issue under cosmetic nits — a few high-conviction comments beat a long list. If you have one structural problem and ten nits, the structural problem *is* the review.
+
+### Step 5: Verify the Verification
+
+Check the author's verification story:
+
+```
+- What tests were run?
+- Did the build pass?
+- Was the change tested manually?
+- Are there screenshots for UI changes?
+- Is there a before/after comparison?
+```
+
+## Multi-Model Review Pattern
+
+Use different models for different review perspectives:
+
+```
+Model A writes the code
+    │
+    ▼
+Model B reviews for correctness and architecture
+    │
+    ▼
+Model A addresses the feedback
+    │
+    ▼
+Human makes the final call
+```
+
+This catches issues that a single model might miss — different models have different blind spots.
+
+**Example prompt for a review agent:**
+```
+Review this code change for correctness, security, and adherence to
+our project conventions. The spec says [X]. The change should [Y].
+Flag any issues as Critical, Required, Optional, or Nit.
+```
+
+## Dead Code Hygiene
+
+After any refactoring or implementation change, check for orphaned code:
+
+1. Identify code that is now unreachable or unused
+2. List it explicitly
+3. **Ask before deleting:** "Should I remove these now-unused elements: [list]?"
+
+Don't leave dead code lying around — it confuses future readers and agents. But don't silently delete things you're not sure about. When in doubt, ask.
+
+```
+DEAD CODE IDENTIFIED:
+- formatLegacyDate() in src/utils/date.ts — replaced by formatDate()
+- OldTaskCard component in src/components/ — replaced by TaskCard
+- LEGACY_API_URL constant in src/config.ts — no remaining references
+→ Safe to remove these?
+```
+
+## Review Speed
+
+Slow reviews block entire teams. The cost of context-switching to review is less than the waiting cost imposed on others.
+
+- **Respond within one business day** — this is the maximum, not the target
+- **Ideal cadence:** Respond shortly after a review request arrives, unless deep in focused coding. A typical change should complete multiple review rounds in a single day
+- **Prioritize fast individual responses** over quick final approval. Quick feedback reduces frustration even if multiple rounds are needed
+- **Large changes:** Ask the author to split them rather than reviewing one massive changeset
+
+## Handling Disagreements
+
+When resolving review disputes, apply this hierarchy:
+
+1. **Technical facts and data** override opinions and preferences
+2. **Style guides** are the absolute authority on style matters
+3. **Software design** must be evaluated on engineering principles, not personal preference
+4. **Codebase consistency** is acceptable if it doesn't degrade overall health
+
+**Don't accept "I'll clean it up later."** Experience shows deferred cleanup rarely happens. Require cleanup before submission unless it's a genuine emergency. If surrounding issues can't be addressed in this change, require filing a bug with self-assignment.
+
+## Honesty in Review
+
+When reviewing code — whether written by you, another agent, or a human:
+
+- **Don't rubber-stamp.** "LGTM" without evidence of review helps no one.
+- **Don't soften real issues.** "This might be a minor concern" when it's a bug that will hit production is dishonest.
+- **Quantify problems when possible.** "This N+1 query will add ~50ms per item in the list" is better than "this could be slow."
+- **Push back on approaches with clear problems.** Sycophancy is a failure mode in reviews. If the implementation has issues, say so directly and propose alternatives.
+- **Accept override gracefully.** If the author has full context and disagrees, defer to their judgment. Comment on code, not people — reframe personal critiques to focus on the code itself.
+
+## Dependency Discipline
+
+Part of code review is dependency review:
+
+**Before adding any dependency:**
+1. Does the existing stack solve this? (Often it does.)
+2. How large is the dependency? (Check bundle impact.)
+3. Is it actively maintained? (Check last commit, open issues.)
+4. Does it have known vulnerabilities? (`npm audit`)
+5. What's the license? (Must be compatible with the project.)
+
+**Rule:** Prefer standard library and existing utilities over new dependencies. Every dependency is a liability.
+
+**Upgrading an existing dependency** is a code change like any other, and the riskiest upgrades are the ones merged in bulk with a message like "bump deps." Review them with the same discipline:
+
+1. **Read the changelog, not just the version number.** Semver is a promise the maintainer may not have kept — a "patch" can carry a behavioral change. For a major bump, read the migration notes and find what breaks.
+2. **One dependency per change.** Upgrade and merge them individually (or in small related groups). When a bulk bump breaks the build, you've lost which package did it; a single-package change makes the cause obvious and the revert clean.
+3. **Let the tests decide.** The upgrade is verified by a green suite before *and* after, not by "it installed." If coverage around the dependency's behavior is thin, that gap is the real finding — add a test first.
+4. **Mind the transitive graph.** Most installed packages are ones nobody chose directly. Review the lockfile diff, not just `package.json`; a single direct bump can pull in dozens of indirect changes.
+5. **Keep the lockfile honest.** Commit it, review its diff, and never hand-edit it. The lockfile is the thing that actually pins what ships.
+
+For triaging `npm audit` findings and supply-chain risk (typosquatting, compromised maintainers), follow the `security-and-hardening` skill — this section covers the upgrade *workflow*, that one covers the security verdict.
+
+## The Review Checklist
+
+```markdown
+## Review: [PR/Change title]
+
+### Context
+- [ ] I understand what this change does and why
+
+### Correctness
+- [ ] Change matches spec/task requirements
+- [ ] Edge cases handled
+- [ ] Error paths handled
+- [ ] Tests cover the change adequately
+
+### Readability
+- [ ] Names are clear and consistent
+- [ ] Logic is straightforward
+- [ ] No unnecessary complexity
+
+### Architecture
+- [ ] Follows existing patterns
+- [ ] No unnecessary coupling or dependencies
+- [ ] Appropriate abstraction level
+- [ ] Refactors reduce complexity rather than relocate it
+- [ ] No feature logic in shared modules; file stays within a healthy size
+
+### Security
+- [ ] No secrets in code
+- [ ] Input validated at boundaries
+- [ ] No injection vulnerabilities
+- [ ] Auth checks in place
+- [ ] External data sources treated as untrusted
+
+### Performance
+- [ ] No N+1 patterns
+- [ ] No unbounded operations
+- [ ] Pagination on list endpoints
+
+### Verification
+- [ ] Tests pass
+- [ ] Build succeeds
+- [ ] Manual verification done (if applicable)
+
+### Verdict
+- [ ] **Approve** — Ready to merge
+- [ ] **Request changes** — Issues must be addressed
+```
+## See Also
+
+- For detailed security review guidance, see `../../references/security-checklist.md`
+- For performance review checks, see `../../references/performance-checklist.md`
+
+## Common Rationalizations
+
+| Rationalization | Reality |
+|---|---|
+| "It works, that's good enough" | Working code that's unreadable, insecure, or architecturally wrong creates debt that compounds. |
+| "I wrote it, so I know it's correct" | Authors are blind to their own assumptions. Every change benefits from another set of eyes. |
+| "We'll clean it up later" | Later never comes. The review is the quality gate — use it. Require cleanup before merge, not after. |
+| "AI-generated code is probably fine" | AI code needs more scrutiny, not less. It's confident and plausible, even when wrong. |
+| "The tests pass, so it's good" | Tests are necessary but not sufficient. They don't catch architecture problems, security issues, or readability concerns. |
+| "The refactor makes it cleaner" | Relocating complexity isn't reducing it. If the reader still holds the same number of concepts, the structure didn't improve — look for the version where branches disappear. |
+| "It's only a small addition to this file" | Small diffs still push files past a healthy size and bolt branches onto unrelated flows. Judge the resulting structure, not the diff size. |
+| "It's just a version bump" | A bump is a behavior change you didn't write. Read the changelog; semver doesn't guarantee no breakage. |
+| "I'll upgrade everything in one PR to save time" | A bulk bump that breaks the build hides which package did it. One dependency per change keeps the cause and the revert clean. |
+
+## Red Flags
+
+- PRs merged without any review
+- Review that only checks if tests pass (ignoring other axes)
+- "LGTM" without evidence of actual review
+- Security-sensitive changes without security-focused review
+- Large PRs that are "too big to review properly" (split them)
+- No regression tests with bug fix PRs
+- Review comments without severity labels — makes it unclear what's required vs optional
+- Accepting "I'll fix it later" — it never happens
+- A refactor that moves code around without reducing the number of concepts a reader must hold
+- A change that grows an already-large file instead of decomposing it
+- New conditionals scattered into unrelated code paths (a missing abstraction)
+- A bespoke helper that duplicates an existing canonical one, or feature logic placed in a shared module
+- A bulk "bump dependencies" PR with no changelog review and no per-package isolation
+- A lockfile change that's hand-edited, uncommitted, or merged without reviewing its diff
+
+## Verification
+
+After review is complete:
+
+- [ ] All Critical issues are resolved
+- [ ] All Required (no-prefix) changes are resolved or explicitly deferred with justification
+- [ ] Tests pass
+- [ ] Build succeeds
+- [ ] The verification story is documented (what changed, how it was verified)
+- [ ] Dependency upgrades were reviewed against their changelog, isolated per package, and verified by a green suite with the lockfile diff reviewed
+
+**Presumptive blockers:** surface and propose the simpler design for each of these; escalate to Required only when the change actively makes structure worse: a refactor that relocates complexity instead of reducing it; a change that pushes a file past the size boundary with no decomposition; feature logic added to a shared module; a near-duplicate of an existing canonical helper; a silent fallback that hides an unclear invariant.
+# Coding Workflow and Review
+Read this when: planning a feature, writing or debugging code, reviewing a diff or PR, committing/shipping, deciding whether to get a second-model review, or choosing between superpowers and the portable methodology skills.
+
+Rule of thumb: methodology skills are prompts, not tools. Load ONE per stage, only when the task warrants it (see [[TOOL-ROUTING]]). Do not run the whole chain on small edits.
+
+## Pick the tool (first match wins)
+| Need | Use | Kind | Available in |
+|---|---|---|---|
+| Unclear idea / requirements before any code | `skill:superpowers:brainstorming` (Claude); else `skill:engineering-checklists→grill-me` | plugin-skill / skill | Claude / all |
+| Written spec for a new feature or project | `skill:engineering-checklists→spec-driven-development` | skill | all |
+| Break a spec into ordered tasks | `skill:superpowers:writing-plans` (Claude); else `skill:engineering-checklists→planning-and-task-breakdown` | plugin-skill / skill | Claude / all |
+| Track tasks, dependencies, next work across sessions | `mcp:taskmaster-ai` (no rival task DB; ~45 tools, no recorded use, load on demand) | MCP | Claude, Codex (as `taskmaster_ai`), Prime |
+| Unfamiliar code: callers, impact, symbols | `mcp:gitnexus` first, then `cli:graphify`; `mcp:serena` for LSP-backed rename/edit | MCP / CLI | gitnexus = all except domni-headless; serena = Claude, Codex, Prime |
+| Implement a multi-file plan in thin slices | `skill:engineering-checklists→incremental-implementation` | skill | all |
+| Execute a written plan (Claude) | `skill:superpowers:executing-plans`; parallel independent tasks: `skill:superpowers:subagent-driven-development` | plugin-skill | Claude only |
+| Guided new feature with explorer/architect/reviewer agents | `skill:feature-dev:feature-dev` | plugin-skill | Claude only |
+| Behavior change or bug fix with proof | `skill:superpowers:test-driven-development` (Claude); else hub `skill:engineering-checklists→test-driven-development` | skill | all |
+| Bug, failing test, unexpected behavior | `skill:superpowers:systematic-debugging` (Claude); else hub `skill:engineering-checklists→debugging-and-error-recovery` | skill | all |
+| Before adding abstraction/dependency/service; trim bloat | `skill:ponytail:ponytail`; review a diff for deletable code: `skill:ponytail:ponytail-review` | plugin-skill | Claude only |
+| Portable "surgical, no overbuild" guard | `skill:engineering-checklists→karpathy-guidelines` | skill | all |
+| Refactor for clarity, behavior unchanged | `skill:engineering-checklists→code-simplification` | skill | all |
+| Review own diff or a PR (single pass, multi-axis) | `skill:engineering-checklists→code-review-and-quality` (portable); Claude PR with bots: `skill:code-review:code-review` | skill / plugin-skill | all / Claude |
+| Deep PR review with specialist agents (tests, silent failures, types, comments) | `skill:pr-review-toolkit:review-pr` | plugin-skill | Claude only |
+| Independent second-model review of a diff | `cli:codex` (`codex review`), or `(archived) gstack-codex` from Claude | CLI / skill | any harness with Bash (codex binary) |
+| Security-relevant diff | `skill:differential-review:differential-review`, then `skill:fp-check:fp-check` on findings | plugin-skill | Claude only |
+| Before claiming done | `skill:superpowers:verification-before-completion` (Claude); else the Verify section below | plugin-skill | Claude only |
+| Commit / branch / PR hygiene | `skill:engineering-checklists→git-workflow-and-versioning` (portable); Claude one-shot: `skill:commit-commands:commit-push-pr` | skill / plugin-skill | all / Claude |
+| Ship pipeline (merge base, test, changelog, PR) | `(archived) gstack-ship` only where gstack is already adopted | skill | all (hub) |
+
+## Default path
+1. Context: `mcp:gitnexus` context/impact on the symbols you will touch; read only targeted files. Check prior decisions in the vault first (policy in [[TOOL-ROUTING]]).
+2. If the request is vague: brainstorm/grill, then a short spec. If it is clear and small, skip to step 4.
+3. Plan: write a task list (`skill:engineering-checklists→planning-and-task-breakdown` or `skill:superpowers:writing-plans`). Persist only multi-session work in `mcp:taskmaster-ai`.
+4. Implement in thin slices with a failing test first for logic/bug changes (`skill:engineering-checklists→test-driven-development`). Apply `skill:ponytail:ponytail` (Claude) or `skill:engineering-checklists→karpathy-guidelines` (others) before adding any abstraction.
+5. Verify (section below), then self-review the diff with `skill:engineering-checklists→code-review-and-quality`.
+6. High-impact, security-sensitive or hard-to-reverse change: get an independent review (next section). Do not use the implementer as the reviewer.
+7. Commit with `skill:engineering-checklists→git-workflow-and-versioning` conventions; open PR only when asked.
+
+## When an alternative wins
+- Portable hub methodology skill -> any non-Claude harness (Codex, Prime, domni, agy): plugin skills do not exist there. In Claude both versions are listed; prefer superpowers (the only ones with real use: brainstorming, writing-plans, executing-plans), treat the hub twins as duplicates.
+- `skill:feature-dev:feature-dev` -> a large feature in an unfamiliar codebase where parallel explorer/architect agents pay off; over-heavy for small changes.
+- `skill:pr-review-toolkit:review-pr` -> broad PR needing test-coverage, silent-failure and type-design checks; `skill:code-review:code-review` -> quick PR pass; `skill:engineering-checklists→code-review-and-quality` -> no plugin available.
+- `cli:codex` review -> independent family for architecture, security-sensitive or high-impact code. Run it on the diff, e.g. `codex review --uncommitted` or `codex review --base main` (flags from `codex review --help`, CLI 0.164; verify flags before scripting). Delegate a bounded task with `cli:delegate` (`codex-luna|codex-terra|codex-sol|glm|local`); the caller still integrates and verifies.
+- `skill:engineering-checklists→doubt-driven-development` -> a plan/decision where hidden failure modes matter more than speed (fresh-context adversarial pass).
+- `skill:engineering-checklists→constraint-driven-development` -> a project needing a written quality bar (CONSTRAINTS.md) that agents must not lower.
+- `skill:engineering-checklists→source-driven-development` -> implementation against a library API; pair with `mcp:context7` for current docs.
+- gstack subset worth keeping (rest is on-demand): `(archived) gstack-autoplan` (only one with real use), `(archived) gstack-review`, `(archived) gstack-investigate`, `(archived) gstack-qa`, `(archived) gstack-ship`, `(archived) gstack-careful` / `(archived) gstack-guard` / `(archived) gstack-freeze` (destructive-command and directory-scope guards). Prefer the non-gstack equivalent above unless gstack is already set up for that repo.
+- `skill:ralph-loop:ralph-loop` -> an unattended iterate-until-tests-pass loop on a well-specified, mechanically verifiable task; cancel with `skill:ralph-loop:cancel-ralph`. Needs a hard completion condition.
+- `skill:ponytail:ponytail-audit` / `skill:ponytail:ponytail-debt` -> whole-repo over-engineering sweep / ledger of `ponytail:` comments.
+- `skill:caveman:caveman-review` or `skill:caveman:caveman-commit` -> only when terse output is wanted; not a quality tool.
+
+## Do not use / known broken
+- Do not run every methodology skill per task (explicitly rejected in [[TOOL-ROUTING]]); do not stack superpowers and a hub twin on the same stage.
+- Do not use `mcp:taskmaster-ai` as a spec store or second database; requirements belong in the spec file.
+- Do not claim an external reviewer approved work unless `codex review` (or equivalent) actually ran on the real diff ([[MODEL-ROUTING]]).
+- `mcp:code-review-graph` is named in policy but is configured only in Codex, not Claude: use `mcp:gitnexus` detect_changes/impact in Claude (`cli:engineering-brain-health` reports it OK in Codex).
+- `skill:gstack-*` beyond the subset above: 54 entries, near-zero use, repo has local patches; do not delete or regenerate.
+- Kept-but-stale harnesses (Kimi) are not review options. Removed: Gemini CLI, OpenCode, aider, Qwen Code, Grok.
+- Plugin skills (`superpowers`, `ponytail`, `pr-review-toolkit`, `feature-dev`, `ralph-loop`, `commit-commands`) are invisible outside Claude Code; a Codex/Prime/Hermes agent must use the hub equivalents.
+- Never push, open a PR or post review comments without the user's ask.
+
+## Verify the result
+- Run the project's own tests, type-check, lint and build; paste the command and result, never assume.
+- Behavior change: the new test fails before the fix and passes after.
+- Public API or shared symbol: `mcp:gitnexus` impact/detect_changes shows no unreviewed callers.
+- Frontend: assert in a browser (`skill:browser-and-computer-use→playwright-cli`), not just a build pass.
+- Security-sensitive: differential review plus `skill:fp-check:fp-check` before reporting; dynamic testing needs explicit authorization.
+- Independent review ran: quote the reviewer command and its findings; address or explicitly reject each.
+
+## Related
+[[INDEX]] [[TOOL-ROUTING]] [[MODEL-ROUTING]] [[HARNESS-INTEGRATION]] [[local-model-routing]] [[github-as-filesystem]]
+
+ succeeded in 0ms:
+   301	        var color = ColorParameters(buffer: pixelBuffer, description: description, layout: layout,
+   302	                                    tenBit: formats[0] == .r16Unorm)
+   303	        encoder.setRenderPipelineState(pipeline)
+   304	        for index in 0..<3 {
+   305	            encoder.setFragmentTexture(textures[min(index, textures.count - 1)], index: index)
+   306	        }
+   307	        encoder.setFragmentBytes(&color, length: MemoryLayout<ColorParameters>.stride, index: 0)
+   308	        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+   309	        encoder.endEncoding()
+   310	        return wrappers
+   311	    }
+   312	}
+   313	
+   314	private struct Frame {
+   315	    let callback: Double
+   316	    let hostPTS: Double
+   317	    let ageMS: Double
+   318	    let pixelFormat: OSType?
+   319	    let clients: Bool
+   320	    var result: String
+   321	    var gpuMS = Double.nan
+   322	}
+   323	
+   324	private final class FrameLog {
+   325	    private let lock = NSLock()
+   326	    private let capacity = 262_144
+   327	    private var ring: [Frame?]
+   328	    private var events = 0
+   329	    private var delivered = 0
+   330	    private var dropped = 0
+   331	    private var unpublished = 0
+   332	    private var firstDelivery = Double.nan
+   333	    private var lastDelivery = Double.nan
+   334	
+   335	    init() { ring = Array(repeating: nil, count: capacity) }
+   336	
+   337	    func append(_ frame: Frame, dropped isDrop: Bool) -> Int {
+   338	        lock.lock()
+   339	        defer { lock.unlock() }
+   340	        let index = events
+   341	        ring[index % capacity] = frame
+   342	        events += 1
+   343	        if isDrop {
+   344	            dropped += 1
+   345	        } else {
+   346	            if delivered == 0 { firstDelivery = frame.callback }
+   347	            lastDelivery = frame.callback
+   348	            delivered += 1
+   349	        }
+   350	        return index
+   351	    }
+   352	
+   353	    func complete(_ index: Int, result: String, gpuMS: Double = .nan) {
+   354	        lock.lock()
+   355	        defer { lock.unlock() }
+   356	        if result != "published" { unpublished += 1 }
+   357	        guard index >= events - capacity else { return }
+   358	        ring[index % capacity]?.result = result
+   359	        ring[index % capacity]?.gpuMS = gpuMS
+   360	    }
+   361	
+   362	    // All producers are drained before this call.
+   363	    func report() throws {
+   364	        let start = max(0, events - capacity)
+   365	        let frames = (start..<events).compactMap { ring[$0 % capacity] }
+   366	        let span = lastDelivery - firstDelivery
+   367	        let fps = span > 0 ? Double(delivered - 1) / span : 0
+   368	        let age = frames.filter { $0.result != "dropped" }.map(\.ageMS).filter(\.isFinite).sorted()
+   369	        let gpu = frames.map(\.gpuMS).filter(\.isFinite).sorted()
+   370	        func percentile(_ values: [Double], _ p: Double) -> String {
+   371	            guard !values.isEmpty else { return "n/a" }
+   372	            return String(format: "%.3f", values[Int(ceil(p * Double(values.count))) - 1])
+   373	        }
+   374	        print("Delivered fps: \(String(format: "%.3f", fps)) (\(delivered) frames)")
+   375	        print("Drops (didDrop): \(dropped)")
+   376	        print("Delivered frames not published: \(unpublished)")
+   377	        print("Frame age ms (\(age.count) samples): p50 \(percentile(age, 0.50)), p99 \(percentile(age, 0.99)), max \(percentile(age, 1))")
+   378	        print("GPU convert+publish ms (\(gpu.count) samples): p50 \(percentile(gpu, 0.50)), p99 \(percentile(gpu, 0.99))")
+   379	        print("Ring: \(frames.count) rows retained, \(start) overwritten")
+   380	
+   381	        let path = "syphon_spike-\(Int(Date().timeIntervalSince1970))-\(getpid()).csv"
+   382	        var csv = "sequence,callback_host_s,pts_host_s,frame_age_ms,gpu_ms,pixel_format,has_clients,result\n"
+   383	        func number(_ value: Double) -> String { value.isFinite ? String(value) : "" }
+   384	        for (offset, frame) in frames.enumerated() {
+   385	            let subtype = frame.pixelFormat.map(fourCC)?.replacingOccurrences(of: "\"", with: "\"\"") ?? ""
+   386	            csv += "\(start + offset),\(number(frame.callback)),\(number(frame.hostPTS)),\(number(frame.ageMS)),"
+   387	            csv += "\(number(frame.gpuMS)),\"\(subtype)\",\(frame.clients ? 1 : 0),\(frame.result)\n"
+   388	        }
+   389	        try csv.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+   390	        print("CSV: \(path)")
+   391	    }
+   392	}
+   393	
+   394	private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+   395	    let delivery = DispatchQueue(label: "syphon-spike.video", qos: .userInteractive)
+   396	    let log = FrameLog()
+   397	    private let session: AVCaptureSession
+   398	    private let converter: Converter
+   399	    private let server: SyphonMetalServer
+   400	    private let region: CGRect
+   401	    private let hostClock = CMClockGetHostTimeClock()
+   402	    private let gpu = DispatchGroup()
+   403	    private let inFlight = DispatchSemaphore(value: 3)
+   404	
+   405	    init(session: AVCaptureSession, converter: Converter, server: SyphonMetalServer, size: CGSize) {
+   406	        self.session = session
+   407	        self.converter = converter
+   408	        self.server = server
+   409	        region = CGRect(origin: .zero, size: size)
+   410	    }
+   411	
+   412	    func drain() {
+   413	        delivery.sync {}
+   414	        gpu.wait()
+   415	    }
+   416	
+   417	    func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+   418	        let callback = CMClockGetTime(hostClock)
+   419	        _ = log.append(frame(sampleBuffer, at: callback, result: "dropped"), dropped: true)
+   420	    }
+   421	
+   422	    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+   423	        let callback = CMClockGetTime(hostClock)
+   424	        let index = log.append(frame(sampleBuffer, at: callback, result: "pending"), dropped: false)
+   425	        guard let image = sampleBuffer.imageBuffer else {
+   426	            log.complete(index, result: "no_pixel_buffer")
+   427	            return
+   428	        }
+   429	        // Bound the retained camera buffers. If the GPU falls behind, AVFoundation drops late frames.
+   430	        inFlight.wait()
+   431	        do {
+   432	            guard let commands = converter.commandQueue.makeCommandBuffer() else { throw ProbeError("no_command_buffer") }
+   433	            let textures = try converter.encode(image, description: sampleBuffer.formatDescription, on: commands)
+   434	            server.publishFrameTexture(converter.target, on: commands, imageRegion: region, flipped: false)
+   435	            gpu.enter()
+   436	            commands.addCompletedHandler { [log, inFlight, gpu] completed in
+   437	                defer {
+   438	                    inFlight.signal()
+   439	                    gpu.leave()
+   440	                }
+   441	                // CVMetalTextureCache requires retaining the wrappers through GPU execution.
+   442	                withExtendedLifetime((image, textures)) {
+   443	                    let start = completed.gpuStartTime
+   444	                    let end = completed.gpuEndTime
+   445	                    let success = completed.status == .completed
+   446	                    let duration = success && start > 0 && end >= start ? (end - start) * 1_000 : .nan
+   447	                    log.complete(index, result: success ? "published" : "gpu_error", gpuMS: duration)
+   448	                }
+   449	            }
+   450	            commands.commit()
+   451	        } catch {
+   452	            log.complete(index, result: error.localizedDescription)
+   453	            inFlight.signal()
+   454	        }
+   455	    }
+   456	
+   457	    private func frame(_ sample: CMSampleBuffer, at callback: CMTime, result: String) -> Frame {
+   458	        let pts = sample.presentationTimeStamp
+   459	        let hostPTS: CMTime
+   460	        if pts.isNumeric, let clock = session.synchronizationClock {
+   461	            hostPTS = CMSyncConvertTime(pts, from: clock, to: hostClock)
+   462	        } else {
+   463	            hostPTS = .invalid
+   464	        }
+   465	        let age = hostPTS.isNumeric ? (callback - hostPTS).seconds * 1000 : .nan
+   466	        let subtype = sample.imageBuffer.map(CVPixelBufferGetPixelFormatType)
+   467	            ?? sample.formatDescription?.mediaSubType.rawValue
+   468	        return Frame(callback: callback.seconds, hostPTS: hostPTS.seconds, ageMS: age,
+   469	                     pixelFormat: subtype, clients: server.hasClients, result: result)
+   470	    }
+   471	}
+   472	
+   473	private func configure(_ session: AVCaptureSession, device: AVCaptureDevice, output: AVCaptureVideoDataOutput,
+   474	                       format: AVCaptureDevice.Format, duration: CMTime) throws {
+   475	    guard !device.isInUseByAnotherApplication else { throw ProbeError("Elgato 4K S is already in use") }
+   476	    let input = try AVCaptureDeviceInput(device: device)
+   477	    session.beginConfiguration()
+   478	    var locked = false
+   479	    defer {
+   480	        session.commitConfiguration()
+   481	        if locked { device.unlockForConfiguration() }
+   482	    }
+   483	    guard session.canAddInput(input) else { throw ProbeError("Cannot attach Elgato video input") }
+   484	    session.addInput(input)
+   485	    output.alwaysDiscardsLateVideoFrames = true
+   486	    output.videoSettings = [:]
+   487	    guard session.canAddOutput(output) else { throw ProbeError("Cannot attach native video output") }
+   488	    session.addOutput(output)
+   489	
+   490	    try device.lockForConfiguration()
+   491	    locked = true
+   492	    device.activeFormat = format
+   493	    device.activeVideoMinFrameDuration = duration
+   494	    device.activeVideoMaxFrameDuration = duration
+   495	}
+   496	
+   497	private func run() throws {
+   498	    let options = try Options(Array(CommandLine.arguments.dropFirst()))
+   499	    let framework = Bundle(for: SyphonMetalServer.self).bundleURL.resolvingSymlinksInPath().path
+   500	    print("Syphon framework: \(framework)")
+   501	    let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
+   502	    guard let device = devices.devices.first(where: { $0.localizedName.contains("Elgato 4K S") }) else {
+   503	        print("Elgato 4K S not found")
+   504	        return
+   505	    }
+   506	    let chosen = try selectFormat(device, size: options.capture)
+   507	    if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+   508	        let permission = DispatchSemaphore(value: 0)
+   509	        AVCaptureDevice.requestAccess(for: .video) { _ in permission.signal() }
+   510	        permission.wait()
+   511	    }
+   512	    guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+   513	        throw ProbeError("Elgato video access denied")
+   514	    }
+   515	
+   516	    let app = NSApplication.shared
+   517	    app.setActivationPolicy(.prohibited)
+   518	    guard let metal = MTLCreateSystemDefaultDevice() else { throw ProbeError("Metal device unavailable") }
+   519	    let converter = try Converter(device: metal, size: options.publish)
+   520	    let session = AVCaptureSession()
+   521	    let output = AVCaptureVideoDataOutput()
+   522	    try configure(session, device: device, output: output, format: chosen.format, duration: chosen.range.minFrameDuration)
+   523	    // The vendored header documents nil on failure, but imports the initializer as nonfailable.
+   524	    let created: SyphonMetalServer? = SyphonMetalServer(name: "PS5 Capture", device: metal, options: nil)
+   525	    guard let server = created else {
+   526	        throw ProbeError("Cannot start PS5 Capture Syphon server")
+   527	    }
+   528	    defer { server.stop() }
+   529	    let capture = Capture(session: session, converter: converter, server: server, size: options.publish)
+   530	    output.setSampleBufferDelegate(capture, queue: capture.delivery)
+   531	
+   532	    let runLoop = CFRunLoopGetMain()
+   533	    signal(SIGINT, SIG_IGN)
+   534	    let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+   535	    interrupt.setEventHandler { CFRunLoopStop(runLoop) }
+   536	    interrupt.resume()
+   537	    defer { interrupt.cancel() }
+   538	
+   539	    session.startRunning()
+   540	    guard session.isRunning else { throw ProbeError("Elgato capture session failed to start") }
+   541	    print("Active format at start: \(activeFormat(device))")
+   542	
+   543	    let timer = options.seconds.map { duration in
+   544	        let timer = DispatchSource.makeTimerSource(queue: .main)
+   545	        timer.schedule(deadline: .now() + duration)
+   546	        timer.setEventHandler { CFRunLoopStop(runLoop) }
+   547	        timer.resume()
+   548	        return timer
+   549	    }
+   550	    defer { timer?.cancel() }
+   551	    CFRunLoopRun()
+   552	
+   553	    // Read the final negotiated format before stopping, which can change the device format.
+   554	    let finalFormat = activeFormat(device)
+   555	    session.stopRunning()
+   556	    output.setSampleBufferDelegate(nil, queue: nil)
+   557	    capture.drain()
+   558	    print("Active format at exit: \(finalFormat)")
+   559	    print("Syphon clients connected: \(server.hasClients)")
+   560	    try capture.log.report()
+   561	}
+   562	
+   563	do {
+   564	    try run()
+   565	} catch {
+   566	    FileHandle.standardError.write(Data("syphon_spike: \(error.localizedDescription)\n".utf8))
+   567	    exit(EXIT_FAILURE)
+   568	}
+
+hook: PostToolUse
+hook: PostToolUse
+exec
+/bin/zsh -lc 'nl -ba research/probes/syphon_spike.swift | head -300' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+     1	// Build from the project root (zsh or bash):
+     2	// (scratch=$(mktemp -d) && trap 'find "$scratch" -depth -delete' EXIT &&
+     3	//  sed -n '/^<?xml/,/^<\/plist>/p' research/probes/syphon_spike.swift > "$scratch/Info.plist" &&
+     4	//  xcrun swiftc -O -swift-version 5 -target arm64-apple-macos27.0 -F vendor/Frameworks -framework Syphon \
+     5	//    -module-cache-path "$scratch/modules" \
+     6	//    -Xlinker -rpath -Xlinker @executable_path/../../vendor/Frameworks \
+     7	//    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$scratch/Info.plist" \
+     8	//    research/probes/syphon_spike.swift -o research/probes/syphon_spike)
+     9	/*
+    10	<?xml version="1.0" encoding="UTF-8"?>
+    11	<plist version="1.0">
+    12	<dict>
+    13	    <key>CFBundleIdentifier</key>
+    14	    <string>local.ps5-framegen.syphon-spike</string>
+    15	    <key>NSCameraUsageDescription</key>
+    16	    <string>Read video from the Elgato 4K S for the PS5 Capture Syphon server.</string>
+    17	</dict>
+    18	</plist>
+    19	*/
+    20	
+    21	import AppKit
+    22	import AVFoundation
+    23	import CoreMedia
+    24	import CoreVideo
+    25	import Darwin
+    26	import Metal
+    27	import Syphon
+    28	
+    29	private struct ProbeError: LocalizedError {
+    30	    let errorDescription: String?
+    31	    init(_ message: String) { errorDescription = message }
+    32	}
+    33	
+    34	private struct Options {
+    35	    var capture = CGSize(width: 2560, height: 1440)
+    36	    var publish = CGSize(width: 2560, height: 1440)
+    37	    var seconds: Double?
+    38	
+    39	    init(_ arguments: [String]) throws {
+    40	        var args = arguments.makeIterator()
+    41	        while let flag = args.next() {
+    42	            guard let value = args.next() else { throw ProbeError("Missing value for \(flag)") }
+    43	            switch flag {
+    44	            case "--format":
+    45	                switch value {
+    46	                case "2160p60": capture = CGSize(width: 3840, height: 2160)
+    47	                case "1440p60": capture = CGSize(width: 2560, height: 1440)
+    48	                case "1080p60": capture = CGSize(width: 1920, height: 1080)
+    49	                default: throw ProbeError("Expected --format 2160p60|1440p60|1080p60")
+    50	                }
+    51	            case "--publish":
+    52	                let dimensions = value.lowercased().split(separator: "x", omittingEmptySubsequences: false)
+    53	                guard dimensions.count == 2,
+    54	                      let width = Int(dimensions[0]), let height = Int(dimensions[1]),
+    55	                      (1...16384).contains(width), (1...16384).contains(height) else {
+    56	                    throw ProbeError("Expected --publish WxH with dimensions in 1...16384")
+    57	                }
+    58	                publish = CGSize(width: width, height: height)
+    59	            case "--seconds":
+    60	                guard let duration = Double(value), duration.isFinite, duration > 0,
+    61	                      duration < Double(Int.max) / 1_000_000_000 else {
+    62	                    throw ProbeError("Expected a positive duration in seconds")
+    63	                }
+    64	                seconds = duration
+    65	            default:
+    66	                throw ProbeError("Unknown option \(flag)")
+    67	            }
+    68	        }
+    69	    }
+    70	}
+    71	
+    72	private func fourCC(_ value: OSType) -> String {
+    73	    let bytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
+    74	    return bytes.allSatisfy { (32...126).contains($0) }
+    75	        ? String(decoding: bytes, as: UTF8.self)
+    76	        : String(format: "0x%08x", value)
+    77	}
+    78	
+    79	private func describe(_ format: AVCaptureDevice.Format) -> String {
+    80	    let description = format.formatDescription
+    81	    let size = CMVideoFormatDescriptionGetDimensions(description)
+    82	    let ranges = format.videoSupportedFrameRateRanges.map {
+    83	        String(format: "%.3f–%.3f", $0.minFrameRate, $0.maxFrameRate)
+    84	    }.joined(separator: ", ")
+    85	    return "\(size.width)x\(size.height) '\(fourCC(description.mediaSubType.rawValue))' [\(ranges)] fps"
+    86	}
+    87	
+    88	private func activeFormat(_ device: AVCaptureDevice) -> String {
+    89	    let min = device.activeVideoMinFrameDuration
+    90	    let max = device.activeVideoMaxFrameDuration
+    91	    return "\(describe(device.activeFormat)), active durations \(min.value)/\(min.timescale)–\(max.value)/\(max.timescale) s"
+    92	}
+    93	
+    94	private func formatPreference(_ subtype: OSType) -> Int {
+    95	    switch subtype {
+    96	    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: return 0
+    97	    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: return 1
+    98	    case kCVPixelFormatType_422YpCbCr8, kCVPixelFormatType_422YpCbCr8_yuvs: return 2
+    99	    case kCVPixelFormatType_422YpCbCr8FullRange,
+   100	         kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
+   101	         kCVPixelFormatType_420YpCbCr8Planar, kCVPixelFormatType_420YpCbCr8PlanarFullRange: return 3
+   102	    default: return 4
+   103	    }
+   104	}
+   105	
+   106	private func selectFormat(_ device: AVCaptureDevice, size: CGSize) throws
+   107	    -> (format: AVCaptureDevice.Format, range: AVFrameRateRange) {
+   108	    let candidates = device.formats.compactMap { format -> (AVCaptureDevice.Format, AVFrameRateRange, Int)? in
+   109	        print("Candidate \(describe(format))")
+   110	        let description = format.formatDescription
+   111	        let dimensions = CMVideoFormatDescriptionGetDimensions(description)
+   112	        guard dimensions.width == Int(size.width), dimensions.height == Int(size.height),
+   113	              let range = format.videoSupportedFrameRateRanges.max(by: { $0.maxFrameRate < $1.maxFrameRate }),
+   114	              range.maxFrameRate >= 59.9 else { return nil }
+   115	        return (format, range, formatPreference(description.mediaSubType.rawValue))
+   116	    }
+   117	    // Prefer native 8-bit 4:2:0/4:2:2, then maximize fps and break rate ties by FourCC preference.
+   118	    guard let chosen = candidates.min(by: { lhs, rhs in
+   119	        if (lhs.2 < 4) != (rhs.2 < 4) { return lhs.2 < 4 }
+   120	        if lhs.1.maxFrameRate != rhs.1.maxFrameRate { return lhs.1.maxFrameRate > rhs.1.maxFrameRate }
+   121	        return lhs.2 < rhs.2
+   122	    }) else {
+   123	        throw ProbeError("No \(Int(size.width))x\(Int(size.height)) Elgato format at ≥59.9 fps")
+   124	    }
+   125	    print("Chosen \(describe(chosen.0)) at \(String(format: "%.3f", chosen.1.maxFrameRate)) fps")
+   126	    return (chosen.0, chosen.1)
+   127	}
+   128	
+   129	private let shader = #"""
+   130	#include <metal_stdlib>
+   131	using namespace metal;
+   132	
+   133	struct VertexOut {
+   134	    float4 position [[position]];
+   135	    float2 uv;
+   136	};
+   137	
+   138	struct ColorParameters {
+   139	    float4 offsetAndScale;
+   140	    float2 krKb;
+   141	    uint layout;
+   142	};
+   143	
+   144	vertex VertexOut fullscreen(uint id [[vertex_id]]) {
+   145	    float2 uv = float2((id << 1) & 2, id & 2);
+   146	    return { float4(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, 0.0, 1.0), uv };
+   147	}
+   148	
+   149	fragment float4 convert(VertexOut in [[stage_in]],
+   150	                        texture2d<float> first [[texture(0)]],
+   151	                        texture2d<float> second [[texture(1)]],
+   152	                        texture2d<float> third [[texture(2)]],
+   153	                        constant ColorParameters &color [[buffer(0)]]) {
+   154	    constexpr sampler linear(coord::normalized, address::clamp_to_edge, filter::linear);
+   155	    float4 a = first.sample(linear, in.uv);
+   156	    if (color.layout == 3) return float4(a.rgb, 1.0);
+   157	    // Metal's packed 4:2:2 formats sample as (Cr, Y, Cb, 1).
+   158	    float3 yuv = color.layout == 2 ? a.gbr
+   159	        : float3(a.r, second.sample(linear, in.uv).r,
+   160	                 color.layout == 1 ? third.sample(linear, in.uv).r : second.sample(linear, in.uv).g);
+   161	    float y = (yuv.x - color.offsetAndScale.x) * color.offsetAndScale.z;
+   162	    float2 cbcr = (yuv.yz - color.offsetAndScale.y) * color.offsetAndScale.w;
+   163	    float kr = color.krKb.x, kb = color.krKb.y;
+   164	    float r = y + (2.0 - 2.0 * kr) * cbcr.y;
+   165	    float b = y + (2.0 - 2.0 * kb) * cbcr.x;
+   166	    float g = (y - kr * r - kb * b) / (1.0 - kr - kb);
+   167	    return float4(saturate(float3(r, g, b)), 1.0);
+   168	}
+   169	"""#
+   170	
+   171	private struct ColorParameters {
+   172	    let offsetAndScale: SIMD4<Float>
+   173	    let krKb: SIMD2<Float>
+   174	    let layout: UInt32
+   175	
+   176	    init(buffer: CVPixelBuffer, description: CMFormatDescription?, layout: UInt32, tenBit: Bool) {
+   177	        let matrixKey = kCVImageBufferYCbCrMatrixKey
+   178	        let rangeKey = kCMFormatDescriptionExtension_FullRangeVideo
+   179	        let matrix = CVBufferCopyAttachment(buffer, matrixKey, nil) as? String
+   180	            ?? description?.extensions[matrixKey] as? String
+   181	        let attachedRange = CVBufferCopyAttachment(buffer, rangeKey, nil) as? Bool
+   182	            ?? description?.extensions[rangeKey] as? Bool
+   183	        let nativeFullRange: Bool
+   184	        switch CVPixelBufferGetPixelFormatType(buffer) {
+   185	        case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
+   186	             kCVPixelFormatType_420YpCbCr8PlanarFullRange, kCVPixelFormatType_422YpCbCr8FullRange,
+   187	             kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
+   188	            nativeFullRange = true
+   189	        default:
+   190	            nativeFullRange = false
+   191	        }
+   192	        let full = attachedRange ?? nativeFullRange
+   193	        switch matrix {
+   194	        case let value where value == (kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String):
+   195	            krKb = SIMD2(0.299, 0.114)
+   196	        case let value where value == (kCVImageBufferYCbCrMatrix_ITU_R_2020 as String):
+   197	            krKb = SIMD2(0.2627, 0.0593)
+   198	        case let value where value == (kCVImageBufferYCbCrMatrix_SMPTE_240M_1995 as String):
+   199	            krKb = SIMD2(0.2122, 0.0865)
+   200	        default: krKb = SIMD2(0.2126, 0.0722)
+   201	        }
+   202	        if tenBit {
+   203	            // Ten-bit bi-planar samples occupy the high ten bits of a normalized UInt16.
+   204	            let units: Float = 65535 / 64
+   205	            offsetAndScale = full
+   206	                ? SIMD4(0, 512 / units, units / 1023, units / 1023)
+   207	                : SIMD4(64 / units, 512 / units, units / 876, units / 896)
+   208	        } else {
+   209	            offsetAndScale = full
+   210	                ? SIMD4(0, 128.0 / 255, 1, 1)
+   211	                : SIMD4(16.0 / 255, 128.0 / 255, 255.0 / 219, 255.0 / 224)
+   212	        }
+   213	        self.layout = layout
+   214	    }
+   215	}
+   216	
+   217	private final class Converter {
+   218	    let commandQueue: MTLCommandQueue
+   219	    let target: MTLTexture
+   220	    private let pipeline: MTLRenderPipelineState
+   221	    private let textureCache: CVMetalTextureCache
+   222	
+   223	    init(device: MTLDevice, size: CGSize) throws {
+   224	        guard let queue = device.makeCommandQueue() else { throw ProbeError("Cannot create Metal command queue") }
+   225	        commandQueue = queue
+   226	        var cache: CVMetalTextureCache?
+   227	        guard CVMetalTextureCacheCreate(nil, nil, device, nil, &cache) == kCVReturnSuccess,
+   228	              let cache else { throw ProbeError("Cannot create CVMetalTextureCache") }
+   229	        textureCache = cache
+   230	
+   231	        let library = try device.makeLibrary(source: shader, options: nil)
+   232	        let descriptor = MTLRenderPipelineDescriptor()
+   233	        descriptor.vertexFunction = library.makeFunction(name: "fullscreen")
+   234	        descriptor.fragmentFunction = library.makeFunction(name: "convert")
+   235	        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+   236	        pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+   237	
+   238	        let texture = MTLTextureDescriptor.texture2DDescriptor(
+   239	            pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false
+   240	        )
+   241	        texture.storageMode = .private
+   242	        texture.usage = [.renderTarget, .shaderRead]
+   243	        guard let target = device.makeTexture(descriptor: texture) else {
+   244	            throw ProbeError("Cannot allocate publish texture")
+   245	        }
+   246	        self.target = target
+   247	    }
+   248	
+   249	    func encode(_ pixelBuffer: CVPixelBuffer, description: CMFormatDescription?, on commands: MTLCommandBuffer)
+   250	        throws -> [CVMetalTexture] {
+   251	        guard CVPixelBufferGetIOSurface(pixelBuffer) != nil else { throw ProbeError("no_iosurface") }
+   252	        let layout: UInt32
+   253	        let formats: [MTLPixelFormat]
+   254	        let subtype = CVPixelBufferGetPixelFormatType(pixelBuffer)
+   255	        switch subtype {
+   256	        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+   257	             kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange:
+   258	            layout = 0
+   259	            formats = [.r8Unorm, .rg8Unorm]
+   260	        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
+   261	             kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
+   262	            layout = 0
+   263	            formats = [.r16Unorm, .rg16Unorm]
+   264	        case kCVPixelFormatType_420YpCbCr8Planar, kCVPixelFormatType_420YpCbCr8PlanarFullRange:
+   265	            layout = 1
+   266	            formats = [.r8Unorm, .r8Unorm, .r8Unorm]
+   267	        case kCVPixelFormatType_422YpCbCr8, kCVPixelFormatType_422YpCbCr8_yuvs, kCVPixelFormatType_422YpCbCr8FullRange:
+   268	            layout = 2
+   269	            formats = [subtype == kCVPixelFormatType_422YpCbCr8 ? .bgrg422 : .gbgr422]
+   270	        case kCVPixelFormatType_32BGRA:
+   271	            layout = 3
+   272	            formats = [.bgra8Unorm]
+   273	        default:
+   274	            throw ProbeError("unsupported_pixel_format")
+   275	        }
+   276	        let planeCount = CVPixelBufferGetPlaneCount(pixelBuffer)
+   277	        guard planeCount == (layout < 2 ? formats.count : 0) else { throw ProbeError("unexpected_plane_count") }
+   278	        var wrappers: [CVMetalTexture] = []
+   279	        var textures: [MTLTexture] = []
+   280	        for (plane, format) in formats.enumerated() {
+   281	            let width = planeCount == 0 ? CVPixelBufferGetWidth(pixelBuffer) : CVPixelBufferGetWidthOfPlane(pixelBuffer, plane)
+   282	            let height = planeCount == 0 ? CVPixelBufferGetHeight(pixelBuffer) : CVPixelBufferGetHeightOfPlane(pixelBuffer, plane)
+   283	            var wrapper: CVMetalTexture?
+   284	            let result = CVMetalTextureCacheCreateTextureFromImage(
+   285	                nil, textureCache, pixelBuffer, nil, format, width, height, plane, &wrapper
+   286	            )
+   287	            guard result == kCVReturnSuccess, let wrapper, let texture = CVMetalTextureGetTexture(wrapper) else {
+   288	                throw ProbeError("texture_cache_\(result)")
+   289	            }
+   290	            wrappers.append(wrapper)
+   291	            textures.append(texture)
+   292	        }
+   293	
+   294	        let pass = MTLRenderPassDescriptor()
+   295	        pass.colorAttachments[0].texture = target
+   296	        pass.colorAttachments[0].loadAction = .dontCare
+   297	        pass.colorAttachments[0].storeAction = .store
+   298	        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+   299	            throw ProbeError("no_render_encoder")
+   300	        }
+
+exec
+/bin/zsh -lc 'nl -ba vendor/Frameworks/Syphon.framework/Headers/SyphonMetalServer.h
+nl -ba vendor/Frameworks/Syphon.framework/Headers/SyphonServerBase.h' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+     1	/*
+     2	 SyphonMetalServer.h
+     3	 Syphon
+     4	 
+     5	 Copyright 2020-2023 Maxime Touroute & Philippe Chaurand (www.millumin.com),
+     6	 bangnoise (Tom Butterworth) & vade (Anton Marini). All rights reserved.
+     7	 
+     8	 Redistribution and use in source and binary forms, with or without
+     9	 modification, are permitted provided that the following conditions are met:
+    10	 
+    11	 * Redistributions of source code must retain the above copyright
+    12	 notice, this list of conditions and the following disclaimer.
+    13	 
+    14	 * Redistributions in binary form must reproduce the above copyright
+    15	 notice, this list of conditions and the following disclaimer in the
+    16	 documentation and/or other materials provided with the distribution.
+    17	 
+    18	 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+    19	 ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+    20	 WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    21	 DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    22	 DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+    23	 (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+    24	 LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+    25	 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    26	 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    27	 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+    28	 */
+    29	
+    30	#import <Syphon/SyphonServerBase.h>
+    31	#import <Metal/Metal.h>
+    32	
+    33	NS_ASSUME_NONNULL_BEGIN
+    34	
+    35	/*!
+    36	 @relates SyphonServerBase
+    37	 If this key is matched with a NSNumber with a BOOL value YES, then the server will be invisible to other Syphon users. You are then responsible for passing the NSDictionary returned by serverDescription to processes which require it to create a SyphonClient. Default is NO.
+    38	 */
+    39	extern NSString * const SyphonServerOptionIsPrivate;
+    40	
+    41	/*!
+    42	 A server handles the publishing of frames from one video source to any number of clients.
+    43	 
+    44	 Frames are published by passing in an existing Metal texture.
+    45	 
+    46	 Each server represents one video output for your application. If your application produces several video outputs, then they should each have their own server. If your application might have multiple servers running, you should name each server to aid identification by users.
+    47	 
+    48	 It is safe to access instances of this class across threads.
+    49	 */
+    50	@interface SyphonMetalServer : SyphonServerBase
+    51	
+    52	/*!
+    53	 Creates a new server with the specified human-readable name (which need not be unique) for a `MTLDevice` and given options. The server will be started immediately. Init may fail and return nil if the server could not be started.
+    54	
+    55	 @param name Non-unique human readable server name. This is not required and may be `nil`, but is usually used by clients in their UI to aid identification.
+    56	 @param device The `MTLDevice` that textures will be valid and available on for publishing.
+    57	 @param options A dictionary containing key-value pairs to specify options for the server. The only currently supported option is SyphonServerOptionIsPrivate. See its description for details.
+    58	 @returns A newly intialized SyphonMetalServer. Nil on failure.
+    59	*/
+    60	- (id)initWithName:(nullable NSString*)name device:(id<MTLDevice>)device options:(nullable NSDictionary<NSString *, id> *)options;
+    61	
+    62	/*!
+    63	 The MTLDevice the server uses for drawing.
+    64	*/
+    65	@property (readonly) id<MTLDevice> device;
+    66	
+    67	/*!
+    68	A string representing the name of the server.
+    69	*/
+    70	@property (nullable, strong) NSString* name;
+    71	
+    72	/*!
+    73	A dictionary describing the server. Normally you won't need to access this, however if you created the server as private (using ``SyphonServerOptionIsPrivate``) then you must pass this dictionary to any process in which you wish to create a SyphonClient. You should not rely on the presence of any particular keys in this dictionary.
+    74	*/
+    75	@property (readonly) NSDictionary<NSString *, id<NSCoding>>* serverDescription;
+    76	
+    77	/*!
+    78	`YES` if clients are currently attached, `NO` otherwise. If you generate frames frequently (for instance on a display-link timer), you may choose to test this and only call ``publishFrameTexture:onCommandBuffer:imageRegion:flipped:`` when clients are attached.
+    79	*/
+    80	@property (readonly) BOOL hasClients;
+    81	
+    82	/*!
+    83	 Publishes the part of the texture described in region of the texture to clients. The texture is copied and can be safely modified once this method has returned.
+    84	 
+    85	 @param textureToPublish The `MTLTexture` you wish to publish on the server.
+    86	 @param commandBuffer Your command buffer on which Syphon will write its internal metal commands. You are responsible for comitting this command buffer.
+    87	 @param region The sub-region of the texture to publish.
+    88	 @param isFlipped `YES` if the texture is vertically flipped in Metal coordinates
+    89	*/
+    90	- (void)publishFrameTexture:(id<MTLTexture>)textureToPublish onCommandBuffer:(id<MTLCommandBuffer>)commandBuffer imageRegion:(NSRect)region flipped:(BOOL)isFlipped;
+    91	
+    92	/*!
+    93	 Returns a `MTLTexture` representing the current output from the server, valid on the server's `MTLDevice`. Call this method every time you wish to access the current server frame. This texture has a limited useful lifetime: you should release it as soon as you are finished drawing with it.
+    94	  
+    95	 @returns A `MTLTexture` representing the current output from the server. YOU ARE RESPONSIBLE FOR RELEASING THIS OBJECT when you are finished with it.
+    96	 */
+    97	- (nullable id<MTLTexture>)newFrameImage;
+    98	
+    99	/*!
+   100	 Stops the server instance. Use of this method is optional and releasing all references to the server has the same effect.
+   101	*/
+   102	- (void)stop;
+   103	
+   104	@end
+   105	
+   106	NS_ASSUME_NONNULL_END
+     1	/*
+     2	   SyphonServerBase.h
+     3	   Syphon
+     4	
+     5	    Copyright 2010-2020 bangnoise (Tom Butterworth) & vade (Anton Marini).
+     6	    All rights reserved.
+     7	
+     8	    Redistribution and use in source and binary forms, with or without
+     9	    modification, are permitted provided that the following conditions are met:
+    10	
+    11	    * Redistributions of source code must retain the above copyright
+    12	    notice, this list of conditions and the following disclaimer.
+    13	
+    14	    * Redistributions in binary form must reproduce the above copyright
+    15	    notice, this list of conditions and the following disclaimer in the
+    16	    documentation and/or other materials provided with the distribution.
+    17	
+    18	    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+    19	    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+    20	    WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    21	    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    22	    DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+    23	    (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+    24	    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+    25	    ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    26	    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    27	    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+    28	*/
+    29	
+    30	#import <Foundation/Foundation.h>
+    31	
+    32	NS_ASSUME_NONNULL_BEGIN
+    33	
+    34	/*!
+    35	 @relates SyphonServerBase
+    36	 If this key is matched with a NSNumber with a BOOL value YES, then the server will be invisible to other Syphon users. You are then responsible for passing the NSDictionary returned by serverDescription to processes which require it to create a SyphonClient. Default is NO.
+    37	 */
+    38	extern NSString * const SyphonServerOptionIsPrivate;
+    39	
+    40	@interface SyphonServerBase : NSObject
+    41	
+    42	/*!
+    43	 If you implement your own subclass of SyphonServerBase, you must call this designated initializer from your own initializer.
+    44	
+    45	 Creates a new server with the specified human-readable name (which need not be unique) and options. The server will be started immediately. Init may fail and return nil if the server could not be started.
+    46	
+    47	 @param serverName Non-unique human readable server name. This is not required and may be nil, but is usually used by clients in their UI to aid identification.
+    48	 @param options A dictionary containing key-value pairs to specify options for the server. Currently supported options are SyphonServerOptionIsPrivate, plus any added by the subclass. See their descriptions for details.
+    49	 @returns A newly intialized Syphon server. Nil on failure.
+    50	*/
+    51	- (instancetype)initWithName:(nullable NSString*)serverName options:(nullable NSDictionary<NSString *, id> *)options NS_DESIGNATED_INITIALIZER;
+    52	/*!
+    53	 A string representing the name of the server.
+    54	 */
+    55	@property (strong) NSString* name;
+    56	
+    57	/*!
+    58	 A dictionary describing the server. Normally you won't need to access this, however if you created the server as private (using SyphonServerOptionIsPrivate) then you must pass this dictionary to any process in which you wish to create a SyphonClient. You should not rely on the presence of any particular keys in this dictionary.
+    59	 */
+    60	@property (readonly) NSDictionary<NSString *, id<NSCoding>>* serverDescription;
+    61	
+    62	/*!
+    63	 YES if clients are currently attached, NO otherwise. If you generate frames frequently (for instance on a display-link timer), you may choose to test this and only call publishFrameTexture:textureTarget:imageRegion:textureDimensions:flipped: when clients are attached.
+    64	 */
+    65	@property (readonly) BOOL hasClients;
+    66	
+    67	/*!
+    68	 Stops the server instance. Use of this method is optional and releasing all references to the server has the same effect.
+    69	 */
+    70	- (void)stop;
+    71	
+    72	@end
+    73	
+    74	NS_ASSUME_NONNULL_END
+
+hook: PostToolUse
+exec
+/bin/zsh -lc 'xcode-select -p
+ls /Library/Developer/CommandLineTools/SDKs' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+/Applications/Xcode.app/Contents/Developer
+MacOSX.sdk
+MacOSX26.5.sdk
+MacOSX26.sdk
+MacOSX27.2.sdk
+MacOSX27.sdk
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "nl -ba research/probes/syphon_spike.swift | sed -n '199,394p'" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+   199	            krKb = SIMD2(0.2122, 0.0865)
+   200	        default: krKb = SIMD2(0.2126, 0.0722)
+   201	        }
+   202	        if tenBit {
+   203	            // Ten-bit bi-planar samples occupy the high ten bits of a normalized UInt16.
+   204	            let units: Float = 65535 / 64
+   205	            offsetAndScale = full
+   206	                ? SIMD4(0, 512 / units, units / 1023, units / 1023)
+   207	                : SIMD4(64 / units, 512 / units, units / 876, units / 896)
+   208	        } else {
+   209	            offsetAndScale = full
+   210	                ? SIMD4(0, 128.0 / 255, 1, 1)
+   211	                : SIMD4(16.0 / 255, 128.0 / 255, 255.0 / 219, 255.0 / 224)
+   212	        }
+   213	        self.layout = layout
+   214	    }
+   215	}
+   216	
+   217	private final class Converter {
+   218	    let commandQueue: MTLCommandQueue
+   219	    let target: MTLTexture
+   220	    private let pipeline: MTLRenderPipelineState
+   221	    private let textureCache: CVMetalTextureCache
+   222	
+   223	    init(device: MTLDevice, size: CGSize) throws {
+   224	        guard let queue = device.makeCommandQueue() else { throw ProbeError("Cannot create Metal command queue") }
+   225	        commandQueue = queue
+   226	        var cache: CVMetalTextureCache?
+   227	        guard CVMetalTextureCacheCreate(nil, nil, device, nil, &cache) == kCVReturnSuccess,
+   228	              let cache else { throw ProbeError("Cannot create CVMetalTextureCache") }
+   229	        textureCache = cache
+   230	
+   231	        let library = try device.makeLibrary(source: shader, options: nil)
+   232	        let descriptor = MTLRenderPipelineDescriptor()
+   233	        descriptor.vertexFunction = library.makeFunction(name: "fullscreen")
+   234	        descriptor.fragmentFunction = library.makeFunction(name: "convert")
+   235	        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+   236	        pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+   237	
+   238	        let texture = MTLTextureDescriptor.texture2DDescriptor(
+   239	            pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false
+   240	        )
+   241	        texture.storageMode = .private
+   242	        texture.usage = [.renderTarget, .shaderRead]
+   243	        guard let target = device.makeTexture(descriptor: texture) else {
+   244	            throw ProbeError("Cannot allocate publish texture")
+   245	        }
+   246	        self.target = target
+   247	    }
+   248	
+   249	    func encode(_ pixelBuffer: CVPixelBuffer, description: CMFormatDescription?, on commands: MTLCommandBuffer)
+   250	        throws -> [CVMetalTexture] {
+   251	        guard CVPixelBufferGetIOSurface(pixelBuffer) != nil else { throw ProbeError("no_iosurface") }
+   252	        let layout: UInt32
+   253	        let formats: [MTLPixelFormat]
+   254	        let subtype = CVPixelBufferGetPixelFormatType(pixelBuffer)
+   255	        switch subtype {
+   256	        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+   257	             kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange:
+   258	            layout = 0
+   259	            formats = [.r8Unorm, .rg8Unorm]
+   260	        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
+   261	             kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
+   262	            layout = 0
+   263	            formats = [.r16Unorm, .rg16Unorm]
+   264	        case kCVPixelFormatType_420YpCbCr8Planar, kCVPixelFormatType_420YpCbCr8PlanarFullRange:
+   265	            layout = 1
+   266	            formats = [.r8Unorm, .r8Unorm, .r8Unorm]
+   267	        case kCVPixelFormatType_422YpCbCr8, kCVPixelFormatType_422YpCbCr8_yuvs, kCVPixelFormatType_422YpCbCr8FullRange:
+   268	            layout = 2
+   269	            formats = [subtype == kCVPixelFormatType_422YpCbCr8 ? .bgrg422 : .gbgr422]
+   270	        case kCVPixelFormatType_32BGRA:
+   271	            layout = 3
+   272	            formats = [.bgra8Unorm]
+   273	        default:
+   274	            throw ProbeError("unsupported_pixel_format")
+   275	        }
+   276	        let planeCount = CVPixelBufferGetPlaneCount(pixelBuffer)
+   277	        guard planeCount == (layout < 2 ? formats.count : 0) else { throw ProbeError("unexpected_plane_count") }
+   278	        var wrappers: [CVMetalTexture] = []
+   279	        var textures: [MTLTexture] = []
+   280	        for (plane, format) in formats.enumerated() {
+   281	            let width = planeCount == 0 ? CVPixelBufferGetWidth(pixelBuffer) : CVPixelBufferGetWidthOfPlane(pixelBuffer, plane)
+   282	            let height = planeCount == 0 ? CVPixelBufferGetHeight(pixelBuffer) : CVPixelBufferGetHeightOfPlane(pixelBuffer, plane)
+   283	            var wrapper: CVMetalTexture?
+   284	            let result = CVMetalTextureCacheCreateTextureFromImage(
+   285	                nil, textureCache, pixelBuffer, nil, format, width, height, plane, &wrapper
+   286	            )
+   287	            guard result == kCVReturnSuccess, let wrapper, let texture = CVMetalTextureGetTexture(wrapper) else {
+   288	                throw ProbeError("texture_cache_\(result)")
+   289	            }
+   290	            wrappers.append(wrapper)
+   291	            textures.append(texture)
+   292	        }
+   293	
+   294	        let pass = MTLRenderPassDescriptor()
+   295	        pass.colorAttachments[0].texture = target
+   296	        pass.colorAttachments[0].loadAction = .dontCare
+   297	        pass.colorAttachments[0].storeAction = .store
+   298	        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+   299	            throw ProbeError("no_render_encoder")
+   300	        }
+   301	        var color = ColorParameters(buffer: pixelBuffer, description: description, layout: layout,
+   302	                                    tenBit: formats[0] == .r16Unorm)
+   303	        encoder.setRenderPipelineState(pipeline)
+   304	        for index in 0..<3 {
+   305	            encoder.setFragmentTexture(textures[min(index, textures.count - 1)], index: index)
+   306	        }
+   307	        encoder.setFragmentBytes(&color, length: MemoryLayout<ColorParameters>.stride, index: 0)
+   308	        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+   309	        encoder.endEncoding()
+   310	        return wrappers
+   311	    }
+   312	}
+   313	
+   314	private struct Frame {
+   315	    let callback: Double
+   316	    let hostPTS: Double
+   317	    let ageMS: Double
+   318	    let pixelFormat: OSType?
+   319	    let clients: Bool
+   320	    var result: String
+   321	    var gpuMS = Double.nan
+   322	}
+   323	
+   324	private final class FrameLog {
+   325	    private let lock = NSLock()
+   326	    private let capacity = 262_144
+   327	    private var ring: [Frame?]
+   328	    private var events = 0
+   329	    private var delivered = 0
+   330	    private var dropped = 0
+   331	    private var unpublished = 0
+   332	    private var firstDelivery = Double.nan
+   333	    private var lastDelivery = Double.nan
+   334	
+   335	    init() { ring = Array(repeating: nil, count: capacity) }
+   336	
+   337	    func append(_ frame: Frame, dropped isDrop: Bool) -> Int {
+   338	        lock.lock()
+   339	        defer { lock.unlock() }
+   340	        let index = events
+   341	        ring[index % capacity] = frame
+   342	        events += 1
+   343	        if isDrop {
+   344	            dropped += 1
+   345	        } else {
+   346	            if delivered == 0 { firstDelivery = frame.callback }
+   347	            lastDelivery = frame.callback
+   348	            delivered += 1
+   349	        }
+   350	        return index
+   351	    }
+   352	
+   353	    func complete(_ index: Int, result: String, gpuMS: Double = .nan) {
+   354	        lock.lock()
+   355	        defer { lock.unlock() }
+   356	        if result != "published" { unpublished += 1 }
+   357	        guard index >= events - capacity else { return }
+   358	        ring[index % capacity]?.result = result
+   359	        ring[index % capacity]?.gpuMS = gpuMS
+   360	    }
+   361	
+   362	    // All producers are drained before this call.
+   363	    func report() throws {
+   364	        let start = max(0, events - capacity)
+   365	        let frames = (start..<events).compactMap { ring[$0 % capacity] }
+   366	        let span = lastDelivery - firstDelivery
+   367	        let fps = span > 0 ? Double(delivered - 1) / span : 0
+   368	        let age = frames.filter { $0.result != "dropped" }.map(\.ageMS).filter(\.isFinite).sorted()
+   369	        let gpu = frames.map(\.gpuMS).filter(\.isFinite).sorted()
+   370	        func percentile(_ values: [Double], _ p: Double) -> String {
+   371	            guard !values.isEmpty else { return "n/a" }
+   372	            return String(format: "%.3f", values[Int(ceil(p * Double(values.count))) - 1])
+   373	        }
+   374	        print("Delivered fps: \(String(format: "%.3f", fps)) (\(delivered) frames)")
+   375	        print("Drops (didDrop): \(dropped)")
+   376	        print("Delivered frames not published: \(unpublished)")
+   377	        print("Frame age ms (\(age.count) samples): p50 \(percentile(age, 0.50)), p99 \(percentile(age, 0.99)), max \(percentile(age, 1))")
+   378	        print("GPU convert+publish ms (\(gpu.count) samples): p50 \(percentile(gpu, 0.50)), p99 \(percentile(gpu, 0.99))")
+   379	        print("Ring: \(frames.count) rows retained, \(start) overwritten")
+   380	
+   381	        let path = "syphon_spike-\(Int(Date().timeIntervalSince1970))-\(getpid()).csv"
+   382	        var csv = "sequence,callback_host_s,pts_host_s,frame_age_ms,gpu_ms,pixel_format,has_clients,result\n"
+   383	        func number(_ value: Double) -> String { value.isFinite ? String(value) : "" }
+   384	        for (offset, frame) in frames.enumerated() {
+   385	            let subtype = frame.pixelFormat.map(fourCC)?.replacingOccurrences(of: "\"", with: "\"\"") ?? ""
+   386	            csv += "\(start + offset),\(number(frame.callback)),\(number(frame.hostPTS)),\(number(frame.ageMS)),"
+   387	            csv += "\(number(frame.gpuMS)),\"\(subtype)\",\(frame.clients ? 1 : 0),\(frame.result)\n"
+   388	        }
+   389	        try csv.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+   390	        print("CSV: \(path)")
+   391	    }
+   392	}
+   393	
+   394	private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+
+exec
+/bin/zsh -lc 'nl -ba research/probes/syphon_spike.swift | head -n 198' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+     1	// Build from the project root (zsh or bash):
+     2	// (scratch=$(mktemp -d) && trap 'find "$scratch" -depth -delete' EXIT &&
+     3	//  sed -n '/^<?xml/,/^<\/plist>/p' research/probes/syphon_spike.swift > "$scratch/Info.plist" &&
+     4	//  xcrun swiftc -O -swift-version 5 -target arm64-apple-macos27.0 -F vendor/Frameworks -framework Syphon \
+     5	//    -module-cache-path "$scratch/modules" \
+     6	//    -Xlinker -rpath -Xlinker @executable_path/../../vendor/Frameworks \
+     7	//    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$scratch/Info.plist" \
+     8	//    research/probes/syphon_spike.swift -o research/probes/syphon_spike)
+     9	/*
+    10	<?xml version="1.0" encoding="UTF-8"?>
+    11	<plist version="1.0">
+    12	<dict>
+    13	    <key>CFBundleIdentifier</key>
+    14	    <string>local.ps5-framegen.syphon-spike</string>
+    15	    <key>NSCameraUsageDescription</key>
+    16	    <string>Read video from the Elgato 4K S for the PS5 Capture Syphon server.</string>
+    17	</dict>
+    18	</plist>
+    19	*/
+    20	
+    21	import AppKit
+    22	import AVFoundation
+    23	import CoreMedia
+    24	import CoreVideo
+    25	import Darwin
+    26	import Metal
+    27	import Syphon
+    28	
+    29	private struct ProbeError: LocalizedError {
+    30	    let errorDescription: String?
+    31	    init(_ message: String) { errorDescription = message }
+    32	}
+    33	
+    34	private struct Options {
+    35	    var capture = CGSize(width: 2560, height: 1440)
+    36	    var publish = CGSize(width: 2560, height: 1440)
+    37	    var seconds: Double?
+    38	
+    39	    init(_ arguments: [String]) throws {
+    40	        var args = arguments.makeIterator()
+    41	        while let flag = args.next() {
+    42	            guard let value = args.next() else { throw ProbeError("Missing value for \(flag)") }
+    43	            switch flag {
+    44	            case "--format":
+    45	                switch value {
+    46	                case "2160p60": capture = CGSize(width: 3840, height: 2160)
+    47	                case "1440p60": capture = CGSize(width: 2560, height: 1440)
+    48	                case "1080p60": capture = CGSize(width: 1920, height: 1080)
+    49	                default: throw ProbeError("Expected --format 2160p60|1440p60|1080p60")
+    50	                }
+    51	            case "--publish":
+    52	                let dimensions = value.lowercased().split(separator: "x", omittingEmptySubsequences: false)
+    53	                guard dimensions.count == 2,
+    54	                      let width = Int(dimensions[0]), let height = Int(dimensions[1]),
+    55	                      (1...16384).contains(width), (1...16384).contains(height) else {
+    56	                    throw ProbeError("Expected --publish WxH with dimensions in 1...16384")
+    57	                }
+    58	                publish = CGSize(width: width, height: height)
+    59	            case "--seconds":
+    60	                guard let duration = Double(value), duration.isFinite, duration > 0,
+    61	                      duration < Double(Int.max) / 1_000_000_000 else {
+    62	                    throw ProbeError("Expected a positive duration in seconds")
+    63	                }
+    64	                seconds = duration
+    65	            default:
+    66	                throw ProbeError("Unknown option \(flag)")
+    67	            }
+    68	        }
+    69	    }
+    70	}
+    71	
+    72	private func fourCC(_ value: OSType) -> String {
+    73	    let bytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
+    74	    return bytes.allSatisfy { (32...126).contains($0) }
+    75	        ? String(decoding: bytes, as: UTF8.self)
+    76	        : String(format: "0x%08x", value)
+    77	}
+    78	
+    79	private func describe(_ format: AVCaptureDevice.Format) -> String {
+    80	    let description = format.formatDescription
+    81	    let size = CMVideoFormatDescriptionGetDimensions(description)
+    82	    let ranges = format.videoSupportedFrameRateRanges.map {
+    83	        String(format: "%.3f–%.3f", $0.minFrameRate, $0.maxFrameRate)
+    84	    }.joined(separator: ", ")
+    85	    return "\(size.width)x\(size.height) '\(fourCC(description.mediaSubType.rawValue))' [\(ranges)] fps"
+    86	}
+    87	
+    88	private func activeFormat(_ device: AVCaptureDevice) -> String {
+    89	    let min = device.activeVideoMinFrameDuration
+    90	    let max = device.activeVideoMaxFrameDuration
+    91	    return "\(describe(device.activeFormat)), active durations \(min.value)/\(min.timescale)–\(max.value)/\(max.timescale) s"
+    92	}
+    93	
+    94	private func formatPreference(_ subtype: OSType) -> Int {
+    95	    switch subtype {
+    96	    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: return 0
+    97	    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: return 1
+    98	    case kCVPixelFormatType_422YpCbCr8, kCVPixelFormatType_422YpCbCr8_yuvs: return 2
+    99	    case kCVPixelFormatType_422YpCbCr8FullRange,
+   100	         kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
+   101	         kCVPixelFormatType_420YpCbCr8Planar, kCVPixelFormatType_420YpCbCr8PlanarFullRange: return 3
+   102	    default: return 4
+   103	    }
+   104	}
+   105	
+   106	private func selectFormat(_ device: AVCaptureDevice, size: CGSize) throws
+   107	    -> (format: AVCaptureDevice.Format, range: AVFrameRateRange) {
+   108	    let candidates = device.formats.compactMap { format -> (AVCaptureDevice.Format, AVFrameRateRange, Int)? in
+   109	        print("Candidate \(describe(format))")
+   110	        let description = format.formatDescription
+   111	        let dimensions = CMVideoFormatDescriptionGetDimensions(description)
+   112	        guard dimensions.width == Int(size.width), dimensions.height == Int(size.height),
+   113	              let range = format.videoSupportedFrameRateRanges.max(by: { $0.maxFrameRate < $1.maxFrameRate }),
+   114	              range.maxFrameRate >= 59.9 else { return nil }
+   115	        return (format, range, formatPreference(description.mediaSubType.rawValue))
+   116	    }
+   117	    // Prefer native 8-bit 4:2:0/4:2:2, then maximize fps and break rate ties by FourCC preference.
+   118	    guard let chosen = candidates.min(by: { lhs, rhs in
+   119	        if (lhs.2 < 4) != (rhs.2 < 4) { return lhs.2 < 4 }
+   120	        if lhs.1.maxFrameRate != rhs.1.maxFrameRate { return lhs.1.maxFrameRate > rhs.1.maxFrameRate }
+   121	        return lhs.2 < rhs.2
+   122	    }) else {
+   123	        throw ProbeError("No \(Int(size.width))x\(Int(size.height)) Elgato format at ≥59.9 fps")
+   124	    }
+   125	    print("Chosen \(describe(chosen.0)) at \(String(format: "%.3f", chosen.1.maxFrameRate)) fps")
+   126	    return (chosen.0, chosen.1)
+   127	}
+   128	
+   129	private let shader = #"""
+   130	#include <metal_stdlib>
+   131	using namespace metal;
+   132	
+   133	struct VertexOut {
+   134	    float4 position [[position]];
+   135	    float2 uv;
+   136	};
+   137	
+   138	struct ColorParameters {
+   139	    float4 offsetAndScale;
+   140	    float2 krKb;
+   141	    uint layout;
+   142	};
+   143	
+   144	vertex VertexOut fullscreen(uint id [[vertex_id]]) {
+   145	    float2 uv = float2((id << 1) & 2, id & 2);
+   146	    return { float4(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, 0.0, 1.0), uv };
+   147	}
+   148	
+   149	fragment float4 convert(VertexOut in [[stage_in]],
+   150	                        texture2d<float> first [[texture(0)]],
+   151	                        texture2d<float> second [[texture(1)]],
+   152	                        texture2d<float> third [[texture(2)]],
+   153	                        constant ColorParameters &color [[buffer(0)]]) {
+   154	    constexpr sampler linear(coord::normalized, address::clamp_to_edge, filter::linear);
+   155	    float4 a = first.sample(linear, in.uv);
+   156	    if (color.layout == 3) return float4(a.rgb, 1.0);
+   157	    // Metal's packed 4:2:2 formats sample as (Cr, Y, Cb, 1).
+   158	    float3 yuv = color.layout == 2 ? a.gbr
+   159	        : float3(a.r, second.sample(linear, in.uv).r,
+   160	                 color.layout == 1 ? third.sample(linear, in.uv).r : second.sample(linear, in.uv).g);
+   161	    float y = (yuv.x - color.offsetAndScale.x) * color.offsetAndScale.z;
+   162	    float2 cbcr = (yuv.yz - color.offsetAndScale.y) * color.offsetAndScale.w;
+   163	    float kr = color.krKb.x, kb = color.krKb.y;
+   164	    float r = y + (2.0 - 2.0 * kr) * cbcr.y;
+   165	    float b = y + (2.0 - 2.0 * kb) * cbcr.x;
+   166	    float g = (y - kr * r - kb * b) / (1.0 - kr - kb);
+   167	    return float4(saturate(float3(r, g, b)), 1.0);
+   168	}
+   169	"""#
+   170	
+   171	private struct ColorParameters {
+   172	    let offsetAndScale: SIMD4<Float>
+   173	    let krKb: SIMD2<Float>
+   174	    let layout: UInt32
+   175	
+   176	    init(buffer: CVPixelBuffer, description: CMFormatDescription?, layout: UInt32, tenBit: Bool) {
+   177	        let matrixKey = kCVImageBufferYCbCrMatrixKey
+   178	        let rangeKey = kCMFormatDescriptionExtension_FullRangeVideo
+   179	        let matrix = CVBufferCopyAttachment(buffer, matrixKey, nil) as? String
+   180	            ?? description?.extensions[matrixKey] as? String
+   181	        let attachedRange = CVBufferCopyAttachment(buffer, rangeKey, nil) as? Bool
+   182	            ?? description?.extensions[rangeKey] as? Bool
+   183	        let nativeFullRange: Bool
+   184	        switch CVPixelBufferGetPixelFormatType(buffer) {
+   185	        case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
+   186	             kCVPixelFormatType_420YpCbCr8PlanarFullRange, kCVPixelFormatType_422YpCbCr8FullRange,
+   187	             kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
+   188	            nativeFullRange = true
+   189	        default:
+   190	            nativeFullRange = false
+   191	        }
+   192	        let full = attachedRange ?? nativeFullRange
+   193	        switch matrix {
+   194	        case let value where value == (kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String):
+   195	            krKb = SIMD2(0.299, 0.114)
+   196	        case let value where value == (kCVImageBufferYCbCrMatrix_ITU_R_2020 as String):
+   197	            krKb = SIMD2(0.2627, 0.0593)
+   198	        case let value where value == (kCVImageBufferYCbCrMatrix_SMPTE_240M_1995 as String):
+
+exec
+/bin/zsh -lc "sed -n '166,"'$p'"' plan/PLAN.md" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+## 15 Chain audit, Windows lessons, and who owns the card (from chain-astra.md, chain-fable.md, windows-research.md; merged by the lead, 2026-11-28)
+**Agreed by both planners:** OBS and its encoder are not in the play path; taking OBS off the card changes the player's median by ≈0 (E). What it changes: who sets the card's single USB format, one fewer 4K60 client, and safety. The real milliseconds are in the card (rows 2–3), the 240 Hz present (row 7) and sound (row 11, −90 ms by dropping the BlackHole ring for the player).
+**Windows research adds a reason to own the card:** a Mac app that opens a card without choosing a format can get AVFoundation's default `.high` preset — measured by Asuka at 20 fps and 57.4 ms frame age (software timing, github.com/kirinyoku/asuka), the same 20 fps reset FrameBoost warns of. Our no-write rule could land us there. Owning the card (b1) lets the app choose the format itself.
+**Card ownership, in order:** (b1) the app is the only reader, sets the format itself, and publishes frames to OBS through Syphon (OBS's `mac-syphon.plugin` is installed; the app needs the Syphon framework, BSD licence: **owner approval required**), with a fallback OBS scene keeping today's "PS5" source; (a) both read the card, if P4 passes and the owner declines Syphon. Rejected: OBS window capture of the app (worse stream, may force compositing), camera extension, NDI, the app streaming by itself (weeks of work, every bug on air).
+**Stream bonus with (b1):** the stream can get 30→60 fps interpolated frames on a second Syphon texture (stream delay does not matter), later, behind a switch, because it competes for the GPU.
+**Probe additions:**
+- K0 (inside P0): `AVCaptureDevice.formats` with FourCC per format, USB link speed, CMIO latency properties. 4K60 on a 5 Gbit/s link is probably compressed (arithmetic: 5.97 Gbit/s needed); if so, compare 2160p60 against 1440p60 on frame age before fixing mode C1 at 4K.
+- K1: capture_probe logs frame age (callback host time − PTS host time) for 2160p60 vs 1440p60, PS5 HDR on vs off, OBS on vs off, and the session preset/activeFormat before and after start.
+- K2: optical card delay — LG on Elgato passthrough next to the MacBook screen showing real-only capture, filmed at 240 fps, minus the measured built-in present path.
+- K3 (needs the owner's yes): Syphon spike — the app publishes the capture, OBS "Syphon Client" replaces "PS5" in a test scene; 30 min; render lag, drops, colour, app quit/restart.
+- P3 rows added: present on arrival vs on tick; `displaySyncEnabled = NO` (tearing; camera-checked, software timestamps only a lower bound); 2 drawables; direct-to-display verified in the Metal HUD; VRR one row only (worth ≤ 2 ms at 240 Hz, E; OLED VRR flicker risk).
+- Player sound: the app reads the card's audio itself with a small I/O buffer; OBS monitoring of "PS5 Audio" muted while playing. With (b1) the app also feeds BlackHole for OBS and the helper retires.
+- Provisional card delay for budgets: 17–25 ms (E, from Mac apps' software frame-age figures on other USB cards); replaced by K1/K2.
+Not adopted as targets: Veyra's 10–20 ms and Lossless Scaling's 41.7 ms (no method stated / PC games, not consoles). A locally built OBS plugin `mac-avcapture-pq.plugin` (cliprift) exists in the user plugin folder: not inspected, not touched.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+mcp: serena/initial_instructions started
+mcp: context7/resolve-library-id started
+web search: 
+exec
+/bin/zsh -lc "rg -n -i 'chromaLocation|ComponentRange' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/{CVImageBuffer,CVPixelFormatDescription}.h" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "rg -n -i 'gbgr422|bgrg422|422YpCbCr8FullRange' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/{Metal.framework/Headers/MTLPixelFormat,CoreVideo.framework/Headers/CVPixelBuffer}.h" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVPixelFormatDescription.h:54:CV_EXPORT const CFStringRef CV_NONNULL kCVPixelFormatComponentRange __OSX_AVAILABLE_STARTING(__MAC_10_10,__IPHONE_9_0);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVPixelFormatDescription.h:56:CV_EXPORT const CFStringRef CV_NONNULL kCVPixelFormatComponentRange_VideoRange __OSX_AVAILABLE_STARTING(__MAC_10_10,__IPHONE_9_0);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVPixelFormatDescription.h:58:CV_EXPORT const CFStringRef CV_NONNULL kCVPixelFormatComponentRange_FullRange __OSX_AVAILABLE_STARTING(__MAC_10_10,__IPHONE_9_0);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVPixelFormatDescription.h:60:CV_EXPORT const CFStringRef CV_NONNULL kCVPixelFormatComponentRange_WideRange __OSX_AVAILABLE_STARTING(__MAC_10_10,__IPHONE_9_0);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:104:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocationTopFieldKey __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			// CFString with one of the following CFString values
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:105:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocationBottomFieldKey __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);		// CFString with one of the following CFString values
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:106:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_Left __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			    // Chroma sample is horizontally co-sited with the left column of luma samples, but centered vertically.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:107:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_Center __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			    // Chroma sample is fully centered
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:108:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_TopLeft __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			    // Chroma sample is co-sited with the top-left luma sample.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:109:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_Top __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			    // Chroma sample is horizontally centered, but co-sited with the top row of luma samples.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:110:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_BottomLeft __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);		    // Chroma sample is co-sited with the bottom-left luma sample.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:111:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_Bottom __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			    // Chroma sample is horizontally centered, but co-sited with the bottom row of luma samples.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:112:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferChromaLocation_DV420 __OSX_AVAILABLE_STARTING(__MAC_10_5,__IPHONE_4_0);			    // Cr and Cb samples are alternately co-sited with the left luma samples of the same field.
+
+ succeeded in 0ms:
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVPixelBuffer.h:86:  kCVPixelFormatType_422YpCbCr8FullRange = 'yuvf', /* Component Y'CbCr 8-bit 4:2:2, full range, ordered Y'0 Cb Y'1 Cr */
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLPixelFormat.h:309:     @constant MTLPixelFormatGBGR422
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLPixelFormat.h:313:    MTLPixelFormatGBGR422 = 240,
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLPixelFormat.h:316:     @constant MTLPixelFormatBGRG422
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLPixelFormat.h:320:    MTLPixelFormatBGRG422 = 241,
+
+exec
+/bin/zsh -lc "rg -n -i 'inputpriority|On macOS.*format|On macOS.*preset|session preset.*active format|session preset.*activeFormat|synchronizationClock' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/{AVCaptureDevice,AVCaptureSession,AVCaptureSessionPreset}.h" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSessionPreset.h:154: @constant AVCaptureSessionPresetInputPriority
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSessionPreset.h:159:    By calling -setSessionPreset:, clients can easily configure an AVCaptureSession to produce a desired quality of service level. The session configures its inputs and outputs optimally to produce the QoS level indicated. Clients who need to ensure a particular input format is chosen can use AVCaptureDevice's -setActiveFormat: method. When a client sets the active format on a device, the associated session's -sessionPreset property automatically changes to AVCaptureSessionPresetInputPriority. This change indicates that the input format selected by the client now dictates the quality of service level provided at the outputs. When a client sets the session preset to anything other than AVCaptureSessionPresetInputPriority, the session resumes responsibility for configuring inputs and outputs, and is free to change its inputs' activeFormat as needed.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSessionPreset.h:161:AVF_EXPORT AVCaptureSessionPreset const AVCaptureSessionPresetInputPriority API_AVAILABLE(ios(7.0), macCatalyst(14.0), tvos(17.0)) API_UNAVAILABLE(macos, visionos) API_UNAVAILABLE(watchos);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:576:    The default value is YES. By default, the receiver automatically adjusts its source video AVCaptureDevice's activeFormat and activeColorSpace properties based on the supportedColorSpaces of the device's formats and the current AVCaptureSession topology. Wide color spaces are preferred over sRGB if an AVCapturePhotoOutput is present in the session. If you wish to set AVCaptureDevice's activeColorSpace manually, and prevent the AVCaptureSession from undoing your work, you must set automaticallyConfiguresCaptureDeviceForWideColor to NO. If the receiver's sessionPreset is set to AVCaptureSessionPresetInputPriority, the session will not alter the capture device's activeFormat, but might still alter its activeColorSpace.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:601: @property synchronizationClock
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:605:    synchronizationClock is readonly. Use synchronizationClock to synchronize AVCaptureOutput data with external data sources (e.g motion samples). All capture output sample buffer timestamps are on the synchronizationClock timebase.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:613:    CMTime originalPTS = CMSyncConvertTime( syncedPTS, [session synchronizationClock], originalClock );
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:617:@property(nonatomic, readonly, nullable) __attribute__((NSObject)) CMClockRef synchronizationClock API_AVAILABLE(macos(12.3), ios(15.4), macCatalyst(15.4), tvos(17.0), visionos(1.0));
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:624:    Deprecated. Please use synchronizationClock instead.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:626:@property(nonatomic, readonly, nullable) __attribute__((NSObject)) CMClockRef masterClock API_DEPRECATED_WITH_REPLACEMENT("synchronizationClock", macos(10.9, 12.3), ios(7.0, 15.4), macCatalyst(14.0, 15.4)) API_UNAVAILABLE(tvos, visionos);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:803:    AVCaptureMultiCamSession's sessionPreset is always AVCaptureSessionPresetInputPriority and may not be set to any other value. Each input's device.activeFormat must be set manually to achieve the desired quality of service.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:369:    On iOS, use of AVCaptureDevice's setActiveFormat: and AVCaptureSession's setSessionPreset: are mutually exclusive. If you set a capture device's active format, the session to which it is attached changes its preset to AVCaptureSessionPresetInputPriority. Likewise if you set the AVCaptureSession's sessionPreset property, the session assumes control of its input devices, and configures their activeFormat appropriately. Note that audio devices do not expose any user-configurable formats on iOS. To configure audio input on iOS, you should use the AVAudioSession APIs instead (see AVAudioSession.h).
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:1371:/// - Parameter handler: A block to be called when ``lensPosition`` has been set to the value specified and ``focusMode`` is set to ``AVCaptureFocusModeLocked``. If ``setFocusModeLockedWithLensPosition:completionHandler:`` is called multiple times, the completion handlers will be called in FIFO order. The block receives a timestamp which matches that of the first buffer to which all settings have been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the ``AVCaptureSession/synchronizationClock`` prior to comparison with the timestamps of buffers delivered via an ``AVCaptureVideoDataOutput``. The client may pass nil for the handler parameter if knowledge of the operation's completion is not required.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:1596: - Parameter handler: A block to be called when all parameters have been set to the values specified and ``exposureMode`` is set to ``AVCaptureExposureMode/AVCaptureExposureModeCustom``. If the `setExposureModeCustom...` methods are called multiple times, their completion handlers are always called in FIFO order. The block receives a timestamp which matches that of the first buffer to which all settings have been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the ``AVCaptureSession/synchronizationClock`` prior to comparison with the timestamps of buffers delivered via an ``AVCaptureVideoDataOutput``. The client may pass nil for the handler parameter if knowledge of the operation's completion is not required.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:1630: - Parameter handler: A block to be called when all parameters have been set to the values specified and ``exposureMode`` is set to ``AVCaptureExposureMode/AVCaptureExposureModeCustom``. If the `setExposureModeCustom...` methods are called multiple times, their completion handlers are always called in FIFO order. The block receives a timestamp which matches that of the first buffer to which all settings have been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the ``AVCaptureSession/synchronizationClock`` prior to comparison with the timestamps of buffers delivered via an ``AVCaptureVideoDataOutput``. The client may pass nil for the handler parameter if knowledge of the operation's completion is not required.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:1716:    A block to be called when exposureTargetBias has been set to the value specified. If setExposureTargetBias:completionHandler: is called multiple times, the completion handlers will be called in FIFO order. The block receives a timestamp which matches that of the first buffer to which the setting has been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the `AVCaptureSession/synchronizationClock` prior to comparison with the timestamps of buffers delivered via an AVCaptureVideoDataOutput. The client may pass nil for the handler parameter if knowledge of the operation's completion is not required.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:1930:/// - Parameter handler: A block to be called when white balance values have been set to the values specified and ``whiteBalanceMode`` is set to ``AVCaptureWhiteBalanceModeLocked``. If ``setWhiteBalanceModeLockedWithDeviceWhiteBalanceTemperatureAndTintValues:completionHandler:`` is called multiple times, the completion handlers are called in FIFO order. The block receives a timestamp which matches that of the first buffer to which all settings have been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the ``AVCaptureSession/synchronizationClock`` prior to comparison with the timestamps of buffers delivered via an ``AVCaptureVideoDataOutput``. This parameter may be `nil` if synchronization is not required.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:1943:    A block to be called when white balance gains have been set to the values specified and whiteBalanceMode is set to AVCaptureWhiteBalanceModeLocked. If setWhiteBalanceModeLockedWithDeviceWhiteBalanceGains:completionHandler: is called multiple times, the completion handlers will be called in FIFO order. The block receives a timestamp which matches that of the first buffer to which all settings have been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the `AVCaptureSession/synchronizationClock` prior to comparison with the timestamps of buffers delivered via an AVCaptureVideoDataOutput. This parameter may be nil if synchronization is not required.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:2884:/// - Parameter handler: A block called by the device when `dynamicAspectRatio` is set to the value specified. If you call ``setDynamicAspectRatio:completionHandler:`` multiple times, the completion handlers are called in FIFO order. The block receives a timestamp which matches that of the first buffer to which all settings have been applied. Note that the timestamp is synchronized to the device clock, and thus must be converted to the ``AVCaptureSession/synchronizationClock`` prior to comparison with the timestamps of buffers delivered via an ``AVCaptureVideoDataOutput``. You may pass `nil` for the `handler` parameter if you do not need to know when the operation completes.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+mcp: serena/initial_instructions (completed)
+web search: site:developer.apple.com macOS AVCaptureDevice activeFormat lockForConfiguration startRunning session preset macOS hold lock
+mcp: context7/resolve-library-id (completed)
+exec
+/bin/zsh -lc "rg -n '("'^.{0,150}FullRangeVideo|YCbCrMatrix_SMPTE_240)'"' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/{CoreMedia.framework/Headers/CMFormatDescription,CoreVideo.framework/Headers/CVImageBuffer}.h" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreVideo.framework/Headers/CVImageBuffer.h:76:CV_EXPORT const CFStringRef CV_NONNULL kCVImageBufferYCbCrMatrix_SMPTE_240M_1995 __OSX_AVAILABLE_STARTING(__MAC_10_4,__IPHONE_4_0);		// CFString
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreMedia.framework/Headers/CMFormatDescription.h:791:CM_EXPORT const CFStringRef kCMFormatDescriptionYCbCrMatrix_SMPTE_240M_1995 API_AVAILABLE(macos(10.11), ios(9.0), tvos(9.0), watchos(6.0), visionos(1.0));
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreMedia.framework/Headers/CMFormatDescription.h:795:#define kCMFormatDescriptionYCbCrMatrix_SMPTE_240M_1995			kCVImageBufferYCbCrMatrix_SMPTE_240M_1995		// CFString
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreMedia.framework/Headers/CMFormatDescription.h:799:CM_EXPORT const CFStringRef kCMFormatDescriptionExtension_FullRangeVideo										// CFBoolean; by default, false for YCbCr-based compressed formats, indicating that pixel values are video-range rather than full-range
+
+exec
+/bin/zsh -lc "sed -n '306,324p' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLPixelFormat.h
+rg -n -A17 '"'^ @method lockForConfiguration'"' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+    MTLPixelFormatASTC_12x12_HDR        API_AVAILABLE(macos(11.0), macCatalyst(14.0), ios(13.0), tvos(16.0)) = 236,
+
+    /*!
+     @constant MTLPixelFormatGBGR422
+     @abstract A pixel format where the red and green channels are subsampled horizontally.  Two pixels are stored in 32 bits, with shared red and blue values, and unique green values.
+     @discussion This format is equivalent to YUY2, YUYV, yuvs, or GL_RGB_422_APPLE/GL_UNSIGNED_SHORT_8_8_REV_APPLE.   The component order, from lowest addressed byte to highest, is Y0, Cb, Y1, Cr.  There is no implicit colorspace conversion from YUV to RGB, the shader will receive (Cr, Y, Cb, 1).  422 textures must have a width that is a multiple of 2, and can only be used for 2D non-mipmap textures.  When sampling, ClampToEdge is the only usable wrap mode.
+     */
+    MTLPixelFormatGBGR422 = 240,
+
+    /*!
+     @constant MTLPixelFormatBGRG422
+     @abstract A pixel format where the red and green channels are subsampled horizontally.  Two pixels are stored in 32 bits, with shared red and blue values, and unique green values.
+     @discussion This format is equivalent to UYVY, 2vuy, or GL_RGB_422_APPLE/GL_UNSIGNED_SHORT_8_8_APPLE. The component order, from lowest addressed byte to highest, is Cb, Y0, Cr, Y1.  There is no implicit colorspace conversion from YUV to RGB, the shader will receive (Cr, Y, Cb, 1).  422 textures must have a width that is a multiple of 2, and can only be used for 2D non-mipmap textures.  When sampling, ClampToEdge is the only usable wrap mode.
+     */
+    MTLPixelFormatBGRG422 = 241,
+
+    /* Depth */
+
+    MTLPixelFormatDepth16Unorm          API_AVAILABLE(macos(10.12), ios(13.0)) = 250,
+266: @method lockForConfiguration:
+267- @abstract
+268-    Requests exclusive access to configure device hardware properties.
+269- 
+270- @param outError
+271-    On return, if the device could not be locked, points to an NSError describing why the failure occurred.
+272- @result
+273-    A BOOL indicating whether the device was successfully locked for configuration.
+274- 
+275- @discussion
+276-    In order to set hardware properties on an AVCaptureDevice, such as focusMode and exposureMode, clients must first acquire a lock on the device. Clients should only hold the device lock if they require settable device properties to remain unchanged. Holding the device lock unnecessarily may degrade capture quality in other applications sharing the device.
+277- */
+278-- (BOOL)lockForConfiguration:(NSError * _Nullable * _Nullable)outError;
+279-
+280-/*!
+281- @method unlockForConfiguration
+282- @abstract
+283-    Release exclusive control over device hardware properties.
+
+hook: PostToolUse
+exec
+/bin/zsh -lc "rg -n -A28 '"'^ @property videoSettings'"' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureVideoDataOutput.h
+rg -n 'deviceWasDisconnected|WasDisconnectedNotification|RuntimeErrorNotification' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/{AVCaptureSession,AVCaptureDevice}.h" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+81: @property videoSettings
+82- @abstract
+83-    Specifies the settings used to decode or re-encode video before it is output by the receiver.
+84- 
+85- @discussion
+86-    See AVVideoSettings.h for more information on how to construct a video settings dictionary. To receive samples in their device native format, set this property to an empty dictionary (i.e. [NSDictionary dictionary]). To receive samples in a default uncompressed format, set this property to nil. Note that after this property is set to nil, subsequent querying of this property will yield a non-nil dictionary reflecting the settings used by the AVCaptureSession's current sessionPreset.
+87- 
+88-    On iOS versions prior to iOS 16.0, the only supported key is kCVPixelBufferPixelFormatTypeKey. Use -availableVideoCVPixelFormatTypes for the list of supported pixel formats. For apps linked on or after iOS 16.0, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey, and kCVPixelBufferHeightKey are supported. The width and height must match the videoOrientation specified on the output's AVCaptureConnection or an NSInvalidArgumentException is thrown. The aspect ratio of width and height must match the aspect ratio of the source's activeFormat (corrected for the connection's videoOrientation) or an NSInvalidArgumentException is thrown. If width or height exceeds the source's activeFormat's width or height, an NSInvalidArgumentException is thrown. Changing width and height when deliversPreviewSizedOutputBuffers is set to YES is not supported and throws an NSInvalidArgumentException.
+89- */
+90-@property(nonatomic, copy, null_resettable) NSDictionary<NSString *, id> *videoSettings;
+91-
+92-/*!
+93- @method recommendedVideoSettingsForAssetWriterWithOutputFileType:
+94- @abstract
+95-    Specifies the recommended settings for use with an AVAssetWriterInput.
+96- 
+97- @param outputFileType
+98-    Specifies the UTI of the file type to be written (see AVMediaFormat.h for a list of file format UTIs).
+99- @result
+100-    A fully populated dictionary of keys and values that are compatible with AVAssetWriter.
+101- 
+102- @discussion
+103-    The value of this property is an NSDictionary containing values for compression settings keys defined in AVVideoSettings.h. This dictionary is suitable for use as the "outputSettings" parameter when creating an AVAssetWriterInput, such as,
+104- 
+105-       [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:outputSettings sourceFormatHint:hint];
+106- 
+107-    The dictionary returned contains all necessary keys and values needed by AVAssetWriter (see AVAssetWriterInput.h, -initWithMediaType:outputSettings: for a more in depth discussion). For QuickTime movie and ISO file types, the recommended video settings will produce output comparable to that of AVCaptureMovieFileOutput.
+108- 
+109-    Note that the dictionary of settings is dependent on the current configuration of the receiver's AVCaptureSession and its inputs. The settings dictionary may change if the session's configuration changes. As such, you should configure your session first, then query the recommended video settings. As of iOS 8.3, movies produced with these settings successfully import into the iOS camera roll and sync to and from like devices via iTunes.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:19: @constant AVCaptureSessionRuntimeErrorNotification
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:26:AVF_EXPORT NSNotificationName const AVCaptureSessionRuntimeErrorNotification NS_SWIFT_NAME(AVCaptureSession.runtimeErrorNotification) API_AVAILABLE(macos(10.7), ios(4.0), macCatalyst(14.0), tvos(17.0), visionos(1.0)) API_UNAVAILABLE(watchos);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:31:    The key used to provide an NSError describing the failure condition in an AVCaptureSessionRuntimeErrorNotification.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:34:    AVCaptureSessionErrorKey may be found in the userInfo dictionary provided with an AVCaptureSessionRuntimeErrorNotification. The NSError associated with the notification gives greater detail on the nature of the error, and in some cases recovery suggestions.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:73:    /// An interruption caused by the app being sent to the background while using a camera. Camera usage is prohibited while in the background. Beginning in iOS 9.0, ``AVCaptureSession`` no longer produces an ``AVCaptureSessionRuntimeErrorNotification`` if you attempt to start running a camera while in the background. Instead, it sends an ``AVCaptureSessionWasInterruptedNotification`` with ``AVCaptureSessionInterruptionReasonVideoDeviceNotAvailableInBackground``. Provided you don't explicitly call ``AVCaptureSession/stopRunning``, your ``AVCaptureSession/startRunning`` request is preserved, and when your app comes back to foreground, you receive ``AVCaptureSessionInterruptionEndedNotification`` and your session starts running.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:586:    Clients invoke -startRunning to start the flow of data from inputs to outputs connected to the AVCaptureSession instance. This call blocks until the session object has completely started up or failed. A failure to start running is reported through the AVCaptureSessionRuntimeErrorNotification mechanism. If you've called -beginConfiguration, you must call -commitConfiguration before invoking -startRunning, otherwise an NSGenericException is thrown.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:634:    The value of this property is a float from 0.0 => 1.0 indicating how much of the session's available hardware is in use as a percentage, given the currently connected inputs and outputs and the features for which you've opted in. When your hardwareCost is greater than 1.0, the capture session cannot run your desired configuration due to hardware constraints, so you receive an AVCaptureSessionRuntimeErrorNotification when attempting to start it running. Default value is 0.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:828:    The value of this property is a float from 0.0 => 1.0 indicating how much of the session's available hardware is in use as a percentage, given the currently connected inputs and outputs and the features for which you've opted in. When your hardwareCost is greater than 1.0, the capture session cannot run your desired configuration due to hardware constraints, so you receive an AVCaptureSessionRuntimeErrorNotification when attempting to start it running. Default value is 0.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureSession.h:1282:/// On a connection where ``isLowLightVideoNoiseReductionSupported`` is `true`, the system can enable low light video noise reduction to improve video quality at the cost of additional power. This property defaults to `true` for movie file output connections. When ``automaticallyEnablesLowLightVideoNoiseReduction`` is `true`, the connection sets ``isLowLightVideoNoiseReductionEnabled`` to `true` automatically when the session configuration is committed and the connection supports the feature. For `AVCaptureMultiCamSession` configurations with multiple movie file outputs, automatic enablement is suppressed because the feature can only be active on one output at a time; in that case, set this property to `false` and control ``isLowLightVideoNoiseReductionEnabled`` directly on the desired connection. Enabling the feature on more than one movie file output connection increases the session's `hardwareCost` and may result in an `AVCaptureSessionRuntimeErrorNotification`. Setting this property on a connection that does not support low light video noise reduction is permitted but has no effect. Clients can key-value observe ``isLowLightVideoNoiseReductionEnabled`` to know when the connection has automatically changed the value.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:34: @constant AVCaptureDeviceWasDisconnectedNotification
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:41:AVF_EXPORT NSNotificationName const AVCaptureDeviceWasDisconnectedNotification NS_SWIFT_NAME(AVCaptureDevice.wasDisconnectedNotification) API_AVAILABLE(macos(10.7), ios(4.0), macCatalyst(14.0), tvos(17.0), visionos(2.1)) API_UNAVAILABLE(watchos);
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:151:    This method returns an array of AVCaptureDevice instances for input devices currently connected and available for capture. The returned array contains all devices that are available at the time the method is called. Applications should observe AVCaptureDeviceWasConnectedNotification and AVCaptureDeviceWasDisconnectedNotification to be notified when the list of available devices has changed.
+/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVCaptureDevice.h:166:    This method returns an array of AVCaptureDevice instances for input devices currently connected and available for capture that provide media of the given type. Media type constants are defined in AVMediaFormat.h. The returned array contains all devices that are available at the time the method is called. Applications should observe AVCaptureDeviceWasConnectedNotification and AVCaptureDeviceWasDisconnectedNotification to be notified when the list of available devices has changed.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+mcp: context7/query-docs started
+exec
+/bin/zsh -lc "rg -n -A50 'struct Extensions|var extensions:|subscript.*CFString' /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/CoreMedia.framework/Modules/CoreMedia.swiftmodule/arm64e-apple-macos.swiftinterface | head -145" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+304:  public struct Extensions : @unchecked Swift::Sendable {
+305-    public struct Key : CoreMedia::_CMObjectiveCBridgeableWithRawValue, @unchecked Swift::Sendable {
+306-      public typealias RawValue = CoreFoundation::CFString
+307-      public typealias _ObjectiveCType = CoreFoundation::CFString
+308-      public var rawValue: CoreFoundation::CFString
+309-      public init(rawValue: CoreFoundation::CFString)
+310-      public static let originalCompressionSettings: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+311-      public static let sampleDescriptionExtensionAtoms: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+312-      public static let verbatimSampleDescription: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+313-      public static let verbatimISOSampleEntry: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+314-      public static let formatName: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+315-      public static let depth: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+316-      public static let cleanAperture: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+317-      public static let fieldCount: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+318-      public static let fieldDetail: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+319-      public static let pixelAspectRatio: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+320-      public static let colorPrimaries: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+321-      public static let transferFunction: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+322-      public static let gammaLevel: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+323-      public static let yCbCrMatrix: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+324-      public static let fullRangeVideo: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+325-      public static let iccProfile: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+326-      public static let bytesPerRow: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+327-      public static let chromaLocationTopField: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+328-      public static let chromaLocationBottomField: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+329-      public static let conformsToMPEG2VideoProfile: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+330-      @available(macOS 11.0, iOS 14.0, tvOS 14.0, watchOS 7.0, visionOS 1.0, *)
+331-      @backDeployed(before: macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0)
+332-      public static var protectedContentOriginalFormat: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key {
+333-        get { Key(rawValue: kCMFormatDescriptionExtension_ProtectedContentOriginalFormat) }
+334-      }
+335-      public static let temporalQuality: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+336-      public static let spatialQuality: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+337-      public static let version: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+338-      public static let revisionLevel: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+339-      public static let vendor: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+340-      public static let masteringDisplayColorVolume: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+341-      public static let contentLightLevelInfo: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+342-      @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
+343-      @backDeployed(before: macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0)
+344-      public static var contentColorVolume: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key {
+345-        get { Key(rawValue: kCMFormatDescriptionExtension_ContentColorVolume) }
+346-      }
+347-      public static let alternativeTransferCharacteristics: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+348-      public static let auxiliaryTypeInfo: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+349-      public static let alphaChannelMode: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+350-      public static let containsAlphaChannel: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+351-      public static let displayFlags: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+352-      public static let backgroundColor: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+353-      public static let defaultTextBox: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+354-      public static let defaultStyle: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Key
+--
+801:    public subscript(key: CoreFoundation::CFString) -> CoreFoundation::CFPropertyList? {
+802-      get
+803-      set
+804-    }
+805-  }
+806-}
+807-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+808-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Value : Swift::Hashable {
+809-  public static func == (lhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Value, rhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Value) -> Swift::Bool
+810-  public func hash(into hasher: inout Swift::Hasher)
+811-  public var hashValue: Swift::Int {
+812-    get
+813-  }
+814-}
+815-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+816-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions : Swift::Collection {
+817-  public struct Index : @unchecked Swift::Sendable {
+818-  }
+819-  public var startIndex: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index {
+820-    get
+821-  }
+822-  public var endIndex: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index {
+823-    get
+824-  }
+825:  public subscript(position: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index) -> (key: CoreFoundation::CFString, value: CoreFoundation::CFPropertyList) {
+826-    get
+827-  }
+828-  public func index(after i: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index) -> CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index
+829-  @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+830-  public typealias Element = (key: CoreFoundation::CFString, value: CoreFoundation::CFPropertyList)
+831-  @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+832-  public typealias Indices = Swift::DefaultIndices<CoreMedia::CMFormatDescription.CoreMedia::Extensions>
+833-  @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+834-  public typealias Iterator = Swift::IndexingIterator<CoreMedia::CMFormatDescription.CoreMedia::Extensions>
+835-  @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+836-  public typealias SubSequence = Swift::Slice<CoreMedia::CMFormatDescription.CoreMedia::Extensions>
+837-}
+838-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+839-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index : Swift::Equatable {
+840-  public static func == (lhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index, rhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index) -> Swift::Bool
+841-}
+842-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+843-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index : Swift::Comparable {
+844-  public static func < (lhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index, rhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index) -> Swift::Bool
+845-}
+846-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+847-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions.CoreMedia::Index : Swift::Hashable {
+848-  public func hash(into hasher: inout Swift::Hasher)
+849-  public var hashValue: Swift::Int {
+850-    get
+851-  }
+852-}
+853-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+854-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions : Swift::Equatable {
+855-  public static func == (lhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions, rhs: CoreMedia::CMFormatDescription.CoreMedia::Extensions) -> Swift::Bool
+856-}
+857-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+858-extension CoreMedia::CMFormatDescription.CoreMedia::Extensions : Swift::Hashable {
+859-  public func hash(into hasher: inout Swift::Hasher)
+860-  public var hashValue: Swift::Int {
+861-    get
+862-  }
+863-}
+864-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+865-public protocol _CMFormatDescriptionInitTrampoline : CoreMedia::_CMInitTrampoline where Self.T == CoreMedia::CMFormatDescription {
+866-}
+867-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+868-extension CoreMedia::_CMFormatDescriptionInitTrampoline {
+869-  public init(mediaType: CoreMedia::CMFormatDescription.CoreMedia::MediaType, mediaSubType: CoreMedia::CMFormatDescription.CoreMedia::MediaSubType, extensions: CoreMedia::CMFormatDescription.CoreMedia::Extensions? = nil) throws
+870-}
+871-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+872-extension CoreMedia::_CMFormatDescriptionInitTrampoline {
+873-  public init(audioStreamBasicDescription: CoreAudioTypes::AudioStreamBasicDescription, layoutSize: Swift::Int, layout: Swift::UnsafePointer<CoreAudioTypes::AudioChannelLayout>?, magicCookie: Foundation::Data?, extensions: CoreMedia::CMFormatDescription.CoreMedia::Extensions? = nil) throws
+874-  public init(audioStreamBasicDescription: CoreAudioTypes::AudioStreamBasicDescription, layout: CoreAudio::ManagedAudioChannelLayout? = nil, magicCookie: Foundation::Data? = nil, extensions: CoreMedia::CMFormatDescription.CoreMedia::Extensions? = nil) throws
+875-  public init(audioFormatDescriptionArray: [CoreMedia::CMAudioFormatDescription]) throws
+--
+1092:  public var extensions: CoreMedia::CMFormatDescription.CoreMedia::Extensions {
+1093-    get
+1094-  }
+1095-}
+1096-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+1097-extension CoreMedia::CMFormatDescription {
+1098-  public static func == (lhs: CoreMedia::CMFormatDescription, rhs: CoreMedia::CMFormatDescription) -> Swift::Bool
+1099-}
+1100-@available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, visionOS 1.0, *)
+1101-extension CoreMedia::CMFormatDescription {
+1102-  public var audioStreamBasicDescription: CoreAudioTypes::AudioStreamBasicDescription? {
+1103-    get
+1104-  }
+1105-  public func withMagicCookie<R>(_ body: (Swift::UnsafeRawBufferPointer?) throws -> R) rethrows -> R
+1106-  public var magicCookie: Foundation::Data? {
+1107-    get
+1108-  }
+
+hook: PostToolUse
+exec
+/bin/zsh -lc "rg --files research plan | rg -i 'k3|syphon'" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+plan/result-K3-sol.log
+plan/review-astra-K3.log
+plan/result-K3-sol.md
+plan/review-astra-K3.md
+plan/task-K3-sol.md
+research/probes/syphon_spike
+research/probes/syphon_spike.swift
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+mcp: context7/query-docs (completed)
+codex
+1. **A compressed format can win.** The size and ≥59.9 fps checks reject a 20 fps candidate, but the selector keeps unknown FourCCs at rank 4. If MJPEG is the only 4K60 candidate, it wins. With native output, compressed samples can then hit `no_pixel_buffer` on every frame. Filter out rank 4 before ranking and fail if no eligible format remains. [syphon_spike.swift:115](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:115)
+
+2. **Startup logs a format mismatch and continues.** The code already sets `activeFormat` after adding the input and output. It releases the device lock before `startRunning()`, though, and macOS can renegotiate at startup. `.inputPriority` is unavailable on macOS. A reset to 20 fps would therefore produce a benchmark for the wrong mode. Compare the active format and both frame durations against the selection immediately after startup. On mismatch, stop and report the requested and actual values. [syphon_spike.swift:481](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:481) · [syphon_spike.swift:541](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:541) · [Apple capture-format documentation](https://developer.apple.com/documentation/avfoundation/capture-device-formats)
+
+3. **NV12 chroma is always sampled as centered.** Sampling Y and CbCr at identical normalized coordinates shifts chroma by half a source luma pixel horizontally on left-sited input. Top-left siting also introduces a vertical shift. Read the chroma-location attachment, falling back to the format description, and apply the corresponding offset to the chroma coordinates before sampling. [syphon_spike.swift:159](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:159)
+
+4. **GPU backpressure blocks capture after the age timestamp.** With three buffers outstanding, `inFlight.wait()` stalls the serial delivery queue. The current frame gets older before publication while its recorded age excludes the wait, and subsequent frames can drop. Use `wait(timeout: .now())` and record a distinct GPU-backpressure drop when no slot is available. [syphon_spike.swift:430](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:430)
+
+5. **The callback also allocates and contends for a lock.** Each frame builds wrapper and texture arrays and a render-pass descriptor. GPU completion takes the same log lock as capture. For an allocation-free delivery path, hand the retained buffer and timestamp to a preallocated, bounded worker queue. Encode and publish there, reuse the descriptor, and record completions separately. [syphon_spike.swift:278](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:278) · [syphon_spike.swift:294](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:294) · [syphon_spike.swift:354](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:354)
+
+6. **Unplugging the Elgato leaves an untimed run waiting indefinitely.** Only SIGINT and the optional timer stop the run loop, so device loss alone never reaches GPU drain, CSV reporting, or `server.stop()`. Observe the selected device’s disconnect and the session’s runtime-error notifications before startup. Route both through the existing shutdown path and return failure after reporting. [syphon_spike.swift:551](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:551)
+
+Static review confirmed the NV12 plane formats, BT.709 limited-range arithmetic, publish-size scaling, wrapper retention through GPU completion, and session-clock-to-host PTS conversion. The Syphon call uses the conversion command buffer and the appropriate `flipped: false` for the shader’s top-down output. No hardware run was performed.
+
+Accept: no
+tokens used
+52,634
+1. **A compressed format can win.** The size and ≥59.9 fps checks reject a 20 fps candidate, but the selector keeps unknown FourCCs at rank 4. If MJPEG is the only 4K60 candidate, it wins. With native output, compressed samples can then hit `no_pixel_buffer` on every frame. Filter out rank 4 before ranking and fail if no eligible format remains. [syphon_spike.swift:115](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:115)
+
+2. **Startup logs a format mismatch and continues.** The code already sets `activeFormat` after adding the input and output. It releases the device lock before `startRunning()`, though, and macOS can renegotiate at startup. `.inputPriority` is unavailable on macOS. A reset to 20 fps would therefore produce a benchmark for the wrong mode. Compare the active format and both frame durations against the selection immediately after startup. On mismatch, stop and report the requested and actual values. [syphon_spike.swift:481](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:481) · [syphon_spike.swift:541](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:541) · [Apple capture-format documentation](https://developer.apple.com/documentation/avfoundation/capture-device-formats)
+
+3. **NV12 chroma is always sampled as centered.** Sampling Y and CbCr at identical normalized coordinates shifts chroma by half a source luma pixel horizontally on left-sited input. Top-left siting also introduces a vertical shift. Read the chroma-location attachment, falling back to the format description, and apply the corresponding offset to the chroma coordinates before sampling. [syphon_spike.swift:159](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:159)
+
+4. **GPU backpressure blocks capture after the age timestamp.** With three buffers outstanding, `inFlight.wait()` stalls the serial delivery queue. The current frame gets older before publication while its recorded age excludes the wait, and subsequent frames can drop. Use `wait(timeout: .now())` and record a distinct GPU-backpressure drop when no slot is available. [syphon_spike.swift:430](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:430)
+
+5. **The callback also allocates and contends for a lock.** Each frame builds wrapper and texture arrays and a render-pass descriptor. GPU completion takes the same log lock as capture. For an allocation-free delivery path, hand the retained buffer and timestamp to a preallocated, bounded worker queue. Encode and publish there, reuse the descriptor, and record completions separately. [syphon_spike.swift:278](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:278) · [syphon_spike.swift:294](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:294) · [syphon_spike.swift:354](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:354)
+
+6. **Unplugging the Elgato leaves an untimed run waiting indefinitely.** Only SIGINT and the optional timer stop the run loop, so device loss alone never reaches GPU drain, CSV reporting, or `server.stop()`. Observe the selected device’s disconnect and the session’s runtime-error notifications before startup. Route both through the existing shutdown path and return failure after reporting. [syphon_spike.swift:551](/Users/parthsingh/Developer/ps5-framegen/research/probes/syphon_spike.swift:551)
+
+Static review confirmed the NV12 plane formats, BT.709 limited-range arithmetic, publish-size scaling, wrapper retention through GPU completion, and session-clock-to-host PTS conversion. The Syphon call uses the conversion command buffer and the appropriate `flipped: false` for the shader’s top-down output. No hardware run was performed.
+
+Accept: no

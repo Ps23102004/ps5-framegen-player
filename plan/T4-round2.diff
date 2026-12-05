@@ -1,0 +1,442 @@
+5a6
+> import CoreFoundation
+89a91
+>         case frame, pts_s, diff
+172a175,178
+>     var text: String {
+>         "\(video.text), max \(decimal(maxFPS)) fps, "
+>             + "min/max duration \(durationText(minDuration)) to \(durationText(maxDuration)) s"
+>     }
+180a187,217
+> private final class FormatAbort {
+>     let sessionQueue = DispatchQueue(label: "capture-probe.session", qos: .userInitiated)
+>     private let runLoop = CFRunLoopGetCurrent()!
+>     private let lock = NSLock()
+>     private weak var session: AVCaptureSession?
+>     private var firstChange: String?
+> 
+>     var reason: String? { lock.withLock { firstChange } }
+> 
+>     func watch(_ session: AVCaptureSession?) {
+>         lock.withLock { self.session = session }
+>     }
+> 
+>     func record(_ change: String) {
+>         let first = lock.withLock {
+>             guard firstChange == nil else { return false }
+>             firstChange = change
+>             // KVO can fire during configuration or startup. Enqueue the stop on the
+>             // session queue so it runs as soon as that operation can safely finish.
+>             if let session {
+>                 sessionQueue.async { session.stopRunning() }
+>             }
+>             return true
+>         }
+>         if first {
+>             CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) { [runLoop] in CFRunLoopStop(runLoop) }
+>             CFRunLoopWakeUp(runLoop)
+>         }
+>     }
+> }
+> 
+183a221
+>     private let abort: FormatAbort
+191c229,231
+<     init(device: AVCaptureDevice, log: CSVLog) {
+---
+>     var baselineVideo: VideoFormat? { lock.withLock { baseline?.video } }
+> 
+>     init(device: AVCaptureDevice, log: CSVLog, abort: FormatAbort) {
+193a234
+>         self.abort = abort
+225c266,269
+<             if changed { changes += 1 }
+---
+>             if changed, let baseline {
+>                 changes += 1
+>                 abort.record("FORMAT CHANGE cycle \(cycle) \(stage) host=\(now): \(baseline.text) -> \(state.text)")
+>             }
+234,235c278
+<             let message = "Active cycle \(cycle) \(stage) host=\(now): \(state.video.text), max \(decimal(maxFPS)) fps, "
+<                 + "min/max duration \(durationText(state.minDuration)) to \(durationText(state.maxDuration)) s"
+---
+>             let message = "Active cycle \(cycle) \(stage) host=\(now): \(state.text)"
+312a356,357
+>     private let expectedFormat: VideoFormat?
+>     private let abort: FormatAbort
+314,315d358
+<     private var baseline: VideoFormat?
+<     private var previousFormat: VideoFormat?
+324a368,369
+>     private var intervals: [Double] = []
+>     private var lumaMAD: [Double] = []
+335a381
+>     private(set) var droppedFrames = 0
+339c385,389
+<     init(log: CSVLog) { self.log = log }
+---
+>     init(log: CSVLog, expectedFormat: VideoFormat?, abort: FormatAbort) {
+>         self.log = log
+>         self.expectedFormat = expectedFormat
+>         self.abort = abort
+>     }
+340a391,394
+>     func captureOutput(_ output: AVCaptureOutput, didDrop sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+>         droppedFrames += 1
+>     }
+> 
+341a396
+>         guard abort.reason == nil else { return }
+343d397
+<         let host = hostTimestamp(CMSampleBufferGetPresentationTimeStamp(sample), session: session)
+345a400,427
+> 
+>         let buffer = CMSampleBufferGetImageBuffer(sample)
+>         let format = buffer.map(VideoFormat.init) ?? CMSampleBufferGetFormatDescription(sample).map(VideoFormat.init)
+>         let host = hostTimestamp(CMSampleBufferGetPresentationTimeStamp(sample), session: session)
+>         var fields = format?.fields ?? [:]
+>         fields[.arrival_s] = String(arrival)
+>         fields[.frame] = String(frames)
+>         var formatChange: String?
+>         if let format, let expectedFormat, format != expectedFormat {
+>             formatChanges += 1
+>             let event = "DELIVERED FORMAT CHANGE"
+>             let message = "\(event) cycle \(cycle) host=\(host ?? arrival): expected \(expectedFormat.text), got \(format.text)"
+>             abort.record(message)
+>             fields[.event] = event
+>             formatChange = message
+>         }
+>         if format == nil { formatErrors += 1 }
+> 
+>         if let host {
+>             if gridOrigin == nil { gridOrigin = host }
+>             let elapsed = host - (gridOrigin ?? host)
+>             let phase = (elapsed - (elapsed / gridPeriod).rounded() * gridPeriod) * 1000
+>             minPhase = min(minPhase, phase)
+>             maxPhase = max(maxPhase, phase)
+>             lastPhase = phase
+>             fields[.grid_elapsed_s] = String(elapsed)
+>             fields[.grid_phase_ms] = String(phase)
+>         }
+348a431
+>             if let lastInCycle { intervals.append(host - lastInCycle) }
+351a435
+>             fields[.pts_s] = String(host)
+356,375c440,444
+<         let buffer = CMSampleBufferGetImageBuffer(sample)
+<         let format = buffer.map(VideoFormat.init) ?? CMSampleBufferGetFormatDescription(sample).map(VideoFormat.init)
+<         var fields = format?.fields ?? [:]
+<         var message: String?
+<         fields[.arrival_s] = String(arrival)
+<         if let format {
+<             if baseline == nil { baseline = format }
+<             if format != previousFormat {
+<                 sampler.reset()
+<                 if format != baseline {
+<                     formatChanges += 1
+<                     fields[.event] = "DELIVERED FORMAT CHANGE"
+<                     message = "DELIVERED FORMAT CHANGE cycle \(cycle) host=\(host ?? arrival): \(format.text)"
+<                 } else if previousFormat != nil {
+<                     fields[.event] = "returned_to_baseline"
+<                 }
+<             }
+<             previousFormat = format
+<         } else {
+<             formatErrors += 1
+---
+>         if let formatChange {
+>             unknown += 1
+>             fields[.cadence] = "unknown"
+>             log.row("video", cycle: cycle, host: host, fields, message: formatChange)
+>             return
+378c447,452
+<             if difference >= 0 { fields[.luma_mad] = String(difference) }
+---
+>             if difference >= 0 {
+>                 lumaMAD.append(difference)
+>                 fields[.luma_mad] = String(difference)
+>                 // Aliases consumed by cadence_ref.py. Rows without usable pairs have an empty diff.
+>                 if fields[.pts_s] != nil { fields[.diff] = String(difference) }
+>             }
+381c455
+<                 fields[.cadence] = "dup"
+---
+>                 fields[.cadence] = "bit_identical"
+385,395c459
+<                 fields[.cadence] = difference < 0 ? "new_seed" : "new"
+<                 if let host {
+<                     if gridOrigin == nil { gridOrigin = host }
+<                     let elapsed = host - (gridOrigin ?? host)
+<                     let phase = (elapsed - (elapsed / gridPeriod).rounded() * gridPeriod) * 1000
+<                     minPhase = min(minPhase, phase)
+<                     maxPhase = max(maxPhase, phase)
+<                     lastPhase = phase
+<                     fields[.grid_elapsed_s] = String(elapsed)
+<                     fields[.grid_phase_ms] = String(phase)
+<                 }
+---
+>                 fields[.cadence] = difference < 0 ? "seed" : "luma_changed"
+402c466
+<         log.row("video", cycle: cycle, host: host, fields, message: message)
+---
+>         log.row("video", cycle: cycle, host: host, fields)
+427a492,506
+>         let sortedIntervals = intervals.sorted()
+>         let medianPeriod = sortedIntervals.isEmpty ? nil
+>             : (sortedIntervals[(sortedIntervals.count - 1) / 2] + sortedIntervals[sortedIntervals.count / 2]) / 2
+>         var gaps = 0
+>         let cardRate = medianPeriod.flatMap { period -> Double? in
+>             let slots = intervals.reduce(0.0) { slots, interval in
+>                 if interval > 1.5 * period { gaps += 1 }
+>                 return slots + (interval / period).rounded()
+>             }
+>             return openRate == nil ? nil : slots / openSpan
+>         }
+>         let rateDelta = cardRate.map { $0 - 1 / gridPeriod }
+>         let drift = rateDelta.map { -$0 * gridPeriod * 1000 }
+>         let beat = rateDelta.flatMap { $0 == 0 ? nil : 1 / abs($0) }
+>         let sortedMAD = lumaMAD.sorted()
+429c508
+<         report("Whole-run distinct fps (same PTS span): \(decimal(wholeDistinct))")
+---
+>         report("Whole-run sparse-luma changed-frame fps (same PTS span, includes seeds): \(decimal(wholeDistinct))")
+431,432c510,515
+<         report("Open-cycle distinct fps (new transitions / pooled open PTS span): \(decimal(openDistinct))")
+<         report("Cadence: new=\(newFrames) (includes seeds), dup=\(duplicates), unknown=\(unknown)")
+---
+>         report("Open-cycle sparse-luma changed-frame fps (transitions / pooled open PTS span): \(decimal(openDistinct))")
+>         report("Estimated card fps (inferred frame intervals / open PTS span): \(decimal(cardRate))")
+>         report("Video drops (AVFoundation callbacks): \(droppedFrames); PTS gaps (> 1.5 median periods): \(gaps)")
+>         report("Sparse luma: changed=\(newFrames) (includes seeds), bit-identical=\(duplicates), unknown=\(unknown)")
+>         report("Luma MAD: p5=\(decimal(percentile(sortedMAD, 0.05))), p50=\(decimal(percentile(sortedMAD, 0.50))), "
+>                + "p95=\(decimal(percentile(sortedMAD, 0.95)))")
+434a518
+>         report("59.94 Hz grid phase drift (from estimated card rate): \(decimal(drift)) ms/s; beat period: \(decimal(beat)) s")
+488a573,577
+> private func percentile(_ sorted: [Double], _ p: Double) -> Double? {
+>     guard !sorted.isEmpty else { return nil }
+>     return sorted[max(0, Int(ceil(Double(sorted.count) * p)) - 1)]
+> }
+> 
+491,496c580,581
+<     func percentile(_ p: Double) -> Double? {
+<         guard !sorted.isEmpty else { return nil }
+<         return sorted[max(0, Int(ceil(Double(sorted.count) * p)) - 1)]
+<     }
+<     let p50 = decimal(percentile(0.50))
+<     let p99 = decimal(percentile(0.99))
+---
+>     let p50 = decimal(percentile(sorted, 0.50))
+>     let p99 = decimal(percentile(sorted, 0.99))
+499a585,608
+> private func printDisplays() {
+>     var count: UInt32 = 0
+>     guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
+>         report("Active display modes: unavailable")
+>         return
+>     }
+>     var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+>     guard CGGetActiveDisplayList(count, &displays, &count) == .success else {
+>         report("Active display modes: unavailable")
+>         return
+>     }
+>     let screens = NSScreen.screens
+>     for display in displays.prefix(Int(count)) {
+>         let screen = screens.first {
+>             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display
+>         }
+>         let mode = CGDisplayCopyDisplayMode(display)
+>         let refresh = decimal(mode?.refreshRate)
+>         let maxRefresh = decimal(screen.map { Double($0.maximumFramesPerSecond) })
+>         report("Display \(display) \(screen?.localizedName ?? "(name unavailable)"): nominal mode \(refresh) Hz "
+>                + "(0 means unspecified), AppKit maximum \(maxRefresh) Hz")
+>     }
+> }
+> 
+504a614,620
+> private func requestCaptureAccess(_ media: AVMediaType) -> Bool {
+>     let reply = DispatchSemaphore(value: 0)
+>     AVCaptureDevice.requestAccess(for: media) { _ in reply.signal() }
+>     reply.wait()
+>     return AVCaptureDevice.authorizationStatus(for: media) == .authorized
+> }
+> 
+522c638
+< private func waitUntil(_ deadline: Double) {
+---
+> private func waitUntil(_ deadline: Double, unlessAborted abort: FormatAbort) {
+524c640
+<     guard remaining > 0 else { return }
+---
+>     guard remaining > 0, abort.reason == nil else { return }
+529c645,647
+<     RunLoop.current.run(until: date)
+---
+>     while abort.reason == nil && CACurrentMediaTime() < deadline {
+>         RunLoop.current.run(mode: .default, before: date)
+>     }
+533c651
+< private func runCycle(_ cycle: Int, seconds: Double, monitor: FormatMonitor?,
+---
+> private func runCycle(_ cycle: Int, seconds: Double, monitor: FormatMonitor?, abort: FormatAbort,
+538,562c656
+<     session.beginConfiguration()
+<     if let (device, recorder) = video, let device {
+<         // AVCaptureVideoDataOutput.h defines an empty dictionary as device-native.
+<         videoOutput.videoSettings = [:]
+<         videoOutput.alwaysDiscardsLateVideoFrames = true
+<         do {
+<             try attach(device, to: session, output: videoOutput, media: .video)
+<             recorder.cycle = cycle
+<             recorder.session = session
+<             videoOutput.setSampleBufferDelegate(recorder, queue: recorder.queue)
+<         } catch {
+<             report("Cycle \(cycle) video setup: \(error.localizedDescription)")
+<         }
+<     }
+<     if let (device, recorder) = audio, let device {
+<         do {
+<             try attach(device, to: session, output: audioOutput, media: .audio)
+<             recorder.cycle = cycle
+<             recorder.session = session
+<             audioOutput.setSampleBufferDelegate(recorder, queue: recorder.queue)
+<         } catch {
+<             report("Cycle \(cycle) audio setup: \(error.localizedDescription)")
+<         }
+<     }
+<     session.commitConfiguration()
+---
+>     abort.watch(session)
+563a658,660
+>         abort.sessionQueue.sync {
+>             if session.isRunning { session.stopRunning() }
+>         }
+567a665
+>         abort.watch(nil)
+569,574c667,703
+<     guard !session.outputs.isEmpty else { return false }
+< 
+<     session.startRunning()
+<     guard session.isRunning else {
+<         report("Cycle \(cycle): capture session failed to start")
+<         return false
+---
+>     let running = abort.sessionQueue.sync {
+>         guard abort.reason == nil else { return false }
+>         session.beginConfiguration()
+>         if let (device, recorder) = video, let device {
+>             // AVCaptureVideoDataOutput.h defines an empty dictionary as device-native.
+>             videoOutput.videoSettings = [:]
+>             videoOutput.alwaysDiscardsLateVideoFrames = true
+>             do {
+>                 try attach(device, to: session, output: videoOutput, media: .video)
+>                 recorder.cycle = cycle
+>                 recorder.session = session
+>                 videoOutput.setSampleBufferDelegate(recorder, queue: recorder.queue)
+>             } catch {
+>                 report("Cycle \(cycle) video setup: \(error.localizedDescription)")
+>             }
+>         }
+>         if abort.reason == nil, let (device, recorder) = audio, let device {
+>             do {
+>                 try attach(device, to: session, output: audioOutput, media: .audio)
+>                 recorder.cycle = cycle
+>                 recorder.session = session
+>                 audioOutput.setSampleBufferDelegate(recorder, queue: recorder.queue)
+>             } catch {
+>                 report("Cycle \(cycle) audio setup: \(error.localizedDescription)")
+>             }
+>         }
+>         session.commitConfiguration()
+>         if session.outputs.contains(videoOutput) {
+>             report("Cycle \(cycle) videoOutput.videoSettings after commit: \(String(describing: videoOutput.videoSettings))")
+>         }
+>         monitor?.sample("after_commit")
+>         guard abort.reason == nil, !session.outputs.isEmpty else { return false }
+>         session.startRunning()
+>         if !session.isRunning && abort.reason == nil {
+>             report("Cycle \(cycle): capture session failed to start")
+>         }
+>         return session.isRunning
+576c705
+<     defer { session.stopRunning() }
+---
+>     guard running, abort.reason == nil else { return false }
+581,582c710,712
+<     while nextSample < deadline {
+<         waitUntil(nextSample)
+---
+>     while nextSample < deadline && abort.reason == nil {
+>         waitUntil(nextSample, unlessAborted: abort)
+>         guard abort.reason == nil else { return false }
+586c716,717
+<     waitUntil(deadline)
+---
+>     waitUntil(deadline, unlessAborted: abort)
+>     guard abort.reason == nil else { return false }
+606a738,747
+>     let videoDenied = options.video && !requestCaptureAccess(.video)
+>     let audioDenied = options.audio && !requestCaptureAccess(.audio)
+>     if videoDenied || audioDenied {
+>         let skipped = "capture skipped because another requested permission was denied or restricted"
+>         let videoReason = options.video ? (videoDenied ? "camera permission denied or restricted" : skipped) : "video disabled"
+>         let audioReason = options.audio ? (audioDenied ? "microphone permission denied or restricted" : skipped) : "audio disabled"
+>         verdict("VIDEO", [videoReason], success: "")
+>         verdict("AUDIO", [audioReason], success: "")
+>         return 1
+>     }
+609c750,752
+<     let video = VideoRecorder(log: log)
+---
+>     let abort = FormatAbort()
+>     let monitor = videoDevice.map { FormatMonitor(device: $0, log: log, abort: abort) }
+>     let video = VideoRecorder(log: log, expectedFormat: monitor?.baselineVideo, abort: abort)
+611,614d753
+<     let monitor = videoDevice.map { FormatMonitor(device: $0, log: log) }
+<     let mainDisplay = CGDisplayCopyDisplayMode(CGMainDisplayID())
+<     let cgRefresh = mainDisplay?.refreshRate
+<     let appKitRefresh = NSScreen.main.map { Double($0.maximumFramesPerSecond) }
+616a756
+>         guard abort.reason == nil else { break }
+617a758
+>         guard abort.reason == nil else { break }
+619c760
+<             runCycle(cycle, seconds: options.openSeconds, monitor: monitor,
+---
+>             runCycle(cycle, seconds: options.openSeconds, monitor: monitor, abort: abort,
+623c764
+<         if !ran { sessionFailures += 1 }
+---
+>         if !ran && abort.reason == nil { sessionFailures += 1 }
+625c766,767
+<         if cycle < options.cycles { waitUntil(CACurrentMediaTime() + closedGap) }
+---
+>         guard abort.reason == nil else { break }
+>         if cycle < options.cycles { waitUntil(CACurrentMediaTime() + closedGap, unlessAborted: abort) }
+628c770
+<     try log.finish()
+---
+>     let csvResult = Result { try log.finish() }
+633,634c775,776
+<     report("Main display refresh (Core Graphics): \(decimal(cgRefresh)) Hz (0 means unspecified)")
+<     report("Main screen maximum refresh (AppKit): \(decimal(appKitRefresh)) Hz")
+---
+>     printDisplays()
+>     report("Measured refresh on the LG comes from present_probe on that display.")
+639a782
+>     if let reason = abort.reason { videoFailures.append(reason) }
+642,643d784
+<     if let activeChanges, activeChanges > 0 { videoFailures.append("\(activeChanges) active format changes") }
+<     if video.formatChanges > 0 { videoFailures.append("\(video.formatChanges) delivered format changes") }
+649a791
+>     if options.audio && abort.reason != nil { audioFailures.append("capture ended early after a video format change") }
+660,661c802,807
+<     let failed = (options.video && !videoFailures.isEmpty) || (options.audio && !audioFailures.isEmpty)
+<         || (activeChanges ?? 0) > 0
+---
+>     let trace = (options.csv ?? "capture.csv").replacingOccurrences(of: "'", with: "'\\''")
+>     if options.csv == nil { report("Save the probe's standard output as capture.csv to analyze cadence.") }
+>     report("Adaptive cadence command (from the repository root, with timed luma MAD rows):")
+>     report("python3 research/probes/cadence_ref.py run '\(trace)'")
+>     try csvResult.get()
+>     let failed = abort.reason != nil || (options.video && !videoFailures.isEmpty) || (options.audio && !audioFailures.isEmpty)

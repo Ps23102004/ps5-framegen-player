@@ -1,0 +1,1826 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /Users/parthsingh/Developer/ps5-framegen
+model: gpt-6.2-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a2228f-d2c4-7513-b1c0-69efce20f6dd
+--------
+user
+Read plan/BRIEF.md first and follow it exactly. Be economical: read RESULTS.md and README.md fully, but for large files (base/*/Sources/main.swift, research/probes/present_probe.swift) use grep to find the relevant parts instead of reading them whole. Do not read research/reviews or research/prompts. Write your plan as your final answer.
+warning: Codex could not update marketplace `citrolabs`: git ls-remote marketplace source failed with status exit status: 128: remote: Repository not found.
+fatal: repository 'https://github.com/citrolabs/safari-browser-use.git/' not found
+warning: Exceeded skills context budget. All skill descriptions were removed and 56 additional skills were not included in the model-visible skills list.
+hook: SessionStart
+hook: SessionStart Completed
+codex
+I’ll read `plan/BRIEF.md` first, then use its requirements to guide the remaining reads and the final plan.
+exec
+/bin/zsh -lc 'cat plan/BRIEF.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# Brief: lowest-latency PS5 Pro → Mac player with frame generation, in sync
+
+You are planning the next phase of an existing project. Read this brief fully, then the files it names. Read-only: do not build, run, install or edit anything.
+
+## Goal (from the owner, 2026-11-28)
+Play GTA 6 (PS5 Pro, 30 fps game inside a 60 Hz HDMI signal) on the Mac with generated in-between frames so motion looks like 60 fps, **with the lowest possible added latency**, and with **controller, sound and picture matching**: what the player sees and hears must line up with each other, and lag behind the controller as little as possible. Others online already show 30→60 fps on a Mac with a capture card (FrameAmp, Smooth60); the owner's bar is lower latency and tight sync than those.
+
+Side constraint: the owner streams at the same time with OBS (YouTube 1440p60, Twitch and Kick 1080p60, Apple hardware encoders, OBS composites on the GPU). The plan must not make the stream worse.
+
+## Hardware and current setup (measured or observed on this Mac)
+- PS5 Pro → Elgato Game Capture 4K S (HDMI in) → USB 3 → MacBook Pro M3 Pro, macOS 27. The Elgato's HDMI out passes through to an LG UltraGear+ monitor (zero added delay on that path). The LG monitor also now appears as an audio output on the Mac, so it may be attached to the Mac as well.
+- On macOS the Elgato delivers SDR only (HDR capture is Windows-only); with PS5 HDR on, the card tone-maps for USB and passes HDR10 to the monitor. USB feed: 8-bit NV12/420v, limited range, up to 2160p60.
+- Elgato audio: OBS reading the Elgato's CoreAudio device directly drops 0.3–1.9 s chunks. Current working route: a small helper (`base/ps5audio-blackhole-stable.swift`) reads the Elgato with AVCaptureSession and plays into BlackHole 2ch; OBS reads BlackHole. OBS monitors to the owner's AirPods Pro (Bluetooth).
+- Mic: DJI Mic Mini, sometimes via USB receiver (48 kHz), sometimes Bluetooth (16 kHz).
+- Elgato's own spec quotes ~30 ms for its preview path; USB capture latency of the card has never been measured.
+
+## What already exists
+1. `research/` — our earlier research (public repo Ps23102004/ps5-framegen). Read `research/README.md`, `research/RESULTS.md` (all measurements), `research/PLAN.md` (version 5: pacer rule, interfaces; never confirmed), `research/probes/present_probe.swift` (the display-path probe), `research/probes/pacer_sim.py`.
+   Key numbers (M3 Pro, under load from other jobs, so pessimistic):
+   - VTLowLatencyFrameInterpolation: max 1920×1080, 420v, one call in flight; 1080p p50 12.8–18.1 ms, p99 14.3–22.3 ms; 720p ≈5 ms; 1600×900 ≈10–12 ms.
+   - Frame generation must wait for the next real frame: holding real frames costs ≈33.4 ms (one 29.97 fps frame) by construction.
+   - Display: CAMetalDisplayLink full screen = 41.6 ms (120 Hz) / 49.9 ms (59.94 Hz) callback→presentedTime; preferredFrameLatency had no effect. CADisplayLink clock + nextDrawable + plain present with render start 8 ms after the tick, 59.94 Hz mode = 24.2–24.7 ms p50 (p99 25.2 ms without GPU spikes, 40–42 ms with them). A queued frame flips it to +16.7 ms and stays until one drawable is dropped (`--drain-ms`). 120 Hz mode needs a 25 ms hold every 8.34 s.
+   - Estimated total with frame generation: ≈33 + ≈24 + compute ≈ 58 ms + card latency.
+2. `base/smooth60-upstream/` — Smooth60 0.5 by Tanmay Ghorai (MIT, 4454 lines, one file). Reviewed by us: no network, safe. Uses AVSampleBufferDisplayLayer + AVSampleBufferRenderSynchronizer, adaptive A/V delay starting at 40 ms (20–140 ms), duplicate detection on a 160×90 luma grid, 1080p interpolation, MetalFX upscale, audio through the same synchronizer. Known bugs: changes the card's active format and never restores it (conflicts with OBS at 1440p); recordings lost on quit; unbounded queues if behind; Stop-while-connecting race.
+3. `base/codex-0.8/` — the owner's Codex session extended Smooth60 to "Smooth60 Capture 0.8" (4972 lines): 1440p/4K capture options, 4K mode with midpoints generated at 720p and scaled to 4K, 65 ms playback buffer, direct PCM audio engine. Read `Smooth60-4K-Live-Verification.md`: live preview averaged 59.66 fps (720p interpolation path); live recordings averaged 46–54 fps; controller-to-screen latency never measured.
+4. Measured with OBS: one-way game-to-AirPods monitoring goes over Bluetooth (latency of Bluetooth AAC typically 150–250 ms: not measured here).
+
+## What the plan must answer
+1. **Latency budget, honest.** Where every millisecond goes from PS5 frame out to photons on the Mac screen and sound in the player's ears, for (a) no frame generation and (b) frame generation. Which parts can be cut and by how much. Say plainly what is physically impossible (for example, frame generation cannot avoid waiting for the next real frame).
+2. **Sync.** How sound is delayed to land exactly with the picture (same clock, compensating the output device's own latency), and what to do about Bluetooth AirPods (their delay may exceed the whole video path). How the owner keeps controller feel tight.
+3. **Architecture.** Build on Codex 0.8, on Smooth60 upstream, or a new minimal app reusing pieces? Which present path (our CADisplayLink + nextDrawable probe path, or AVSampleBufferDisplayLayer)? Must leave the Elgato's capture format alone so OBS keeps working, and must not disturb the BlackHole audio route.
+4. **Measurement.** How each number is measured on this Mac without guessing: in-app timestamps (capture host time → presentedTime), audio output timestamps, and one glass-to-glass test the owner can do (240 fps phone video of a light/sound event, or an equivalent). Pass/fail bars.
+5. **Work split for the team:** workers GPT 6.2 Sol, Claude Opus 5.5, Claude Sonnet 5.5; planners/reviewers/judges GPT 6.2 Astra and Claude Fable 5.2. One bounded task per worker call, each with its own check, in order, with what each reviewer checks.
+6. **Risks and what to cut** if the M3 Pro cannot do it while OBS is streaming.
+
+## Output format
+Markdown, under 1,500 words. Sections: 1 Verdict in 5 lines; 2 Latency budget table (no-framegen vs framegen, each stage, measured or estimate with source); 3 Sync design; 4 Architecture choice and why; 5 Measurement plan with pass bars; 6 Tasks (id, owner model, files, input, output, check, reviewer); 7 Risks/cuts; 8 Open questions for the owner (at most 5). Label every number "measured (file)" or "estimate".
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+I’ll use the engineering-checklists planning skill and the project’s measurements to distinguish measured latency from estimates and acceptance targets.
+exec
+/bin/zsh -lc 'cat research/PLAN.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/SKILL.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+---
+name: engineering-checklists
+description: "Engineering process checklists: spec, plan, TDD, debugging, code review, simplification, API design, git workflow, CI/CD, performance, observability, docs/ADRs, deprecation, launch readiness, idea grilling, evals, agent-harness hardening. Router: pick and read one reference on demand."
+---
+
+# engineering-checklists
+
+Router: one short entry in context; full skills live in `references/<name>/SKILL.md` and load on demand.
+
+## References
+| Reference | Use for |
+|---|---|
+| `spec-driven-development` | Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD ... |
+| `planning-and-task-breakdown` | Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels ... |
+| `incremental-implementation` | Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when pickin... |
+| `test-driven-development` | Drives development with tests using the red-green-refactor loop. Use when implementing any logic, fixing any bug, or changing any behavior. Use when y... |
+| `debugging-and-error-recovery` | Guides systematic root-cause debugging. Use when tests fail, builds break, something that worked yesterday broke, behavior doesn't match expectations,... |
+| `code-review-and-quality` | Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you n... |
+| `code-simplification` | Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or ... |
+| `api-and-interface-design` | Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST or GraphQL endpoin... |
+| `git-workflow-and-versioning` | Structures git workflow practices. Use when making any code change. Use when committing, branching, resolving conflicts, splitting uncommitted work in... |
+| `ci-cd-and-automation` | Automates CI/CD pipeline setup. Use when setting up or modifying build and deployment pipelines. Use when you need to automate quality gates, configur... |
+| `performance-optimization` | Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect performa... |
+| `observability-and-instrumentation` | Instruments code so production behavior is visible and diagnosable. Use when adding logging, metrics, tracing, or alerting. Use when shipping any feat... |
+| `documentation-and-adrs` | Records decisions and documentation. Use when you need to document an architecture decision (ADR) or the reasoning behind a design choice, when changi... |
+| `deprecation-and-migration` | Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation to another. Use ... |
+| `shipping-and-launch` | Prepares production launches. Use when preparing to deploy to production, or when asking what needs to be in place before shipping. Use when you need ... |
+| `source-driven-development` | Grounds every implementation decision in official documentation. Use when you want to verify an approach against the official docs before implementing... |
+| `frontend-ui-engineering` | Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implement... |
+| `browser-testing-with-devtools` | Tests in real browsers via Chrome DevTools MCP. Use when building or debugging anything that runs in a browser. Use when you need to inspect the DOM, ... |
+| `context-engineering` | Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you need to ... |
+| `doubt-driven-development` | Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when you want every assumption cross-examined before p... |
+| `constraint-driven-development` | Establishes a project's quality bar as a written contract and stops agents quietly lowering it. Interviews the user on which dimensions matter, suppli... |
+| `idea-refine` | Refines raw ideas into sharp, actionable concepts through structured divergent and convergent thinking. Use when an idea is still vague, when you need... |
+| `interview-me` | Extracts what the user actually wants instead of what they think they should want. Achieves this through one-question-at-a-time interview until ~95% c... |
+| `grill-me` | Matt Pocock's "Grill Me" skill. Interviews the user one question at a time before building code, writing emails, or creating presentations to ensure c... |
+| `karpathy-guidelines` | Behavioral guidelines to reduce common LLM coding mistakes. Use when writing, reviewing, or refactoring code to avoid overcomplication, make surgical ... |
+| `mattpocock-skills` | Matt Pocock's Agentic Engineering Workflow — Grill me -> Specs (SPEC.md) -> Tickets -> Build -> Review. |
+| `aar-skill` | After-Action Review (AAR) skill (cooper.simson). Reviews completed sessions, analyzes what broke or succeeded, fixes systemic bottlenecks, and saves d... |
+| `eval-design` | Build a production-grade AI Evaluation suite for any LLM feature or agent workflow. Implements the 4-step evaluation design methodology (task specific... |
+| `agent-harness-engineering` | Use when building or hardening an agent harness - Claude Code mods/plugins (hook modules, panes, status lines, multi-session "threads" helpers), bridg... |
+| `ship-software-ladder` | Use when a (possibly non-technical) user wants to build and sell/ship software with AI agents - deciding scope vs risk, building intent-first, definin... |
+| `google-official-skills` | Official Google Agent Skills — Cloud Run (idea to live app), Firebase (backend, auth, Firestore), and Gemini API integration patterns. |
+| `loopforge-devflow` | Tencent LoopForge DevFlow pieces: staged build/review/test loop, separate agents per stage, evidence-gated completion. Only on request. |
+
+## How to use
+1. Match the task to ONE row below (two at most). Read that `references/<name>/SKILL.md`; paths inside it are relative to that folder.
+2. Decide yourself. Ask the user a single multiple-choice question only when the intent is genuinely unclear and the answer changes the result.
+3. Skip the router entirely when the task is small and you already know how.
+
+## Rules
+These are checklists, not mandatory rituals. Small or obvious task: just do it well. Use a reference when the task is big, risky, or the user names the practice. Superpowers plugin skills (brainstorming, writing-plans, systematic-debugging) cover the same ground; prefer whichever is already loaded.
+
+ succeeded in 0ms:
+# PLAN: GTA6 60 FPS (Mac)
+
+> **Project stopped on 2026-11-19, before task 2.0.** Gate G1 measured a display path of about 24 ms at best (50 ms with the display link), so the total would be about 58 ms plus the capture card's delay, and the owner chose to stop. This plan is left as it stood. Sections 1 to 4 predate the G1 results: read `RESULTS.md` for those. Version 5 was not confirmed by the reviewing model.
+
+Version 5, 2026-11-19. Lead: Claude Fable 5.2. Second planner and reviewer: GPT 6.2 Astra. Astra reviewed version 1 (`reviews/02-astra-review-plan.md`: 4 blockers, 4 majors, 1 minor) and re-checked version 2 (`reviews/03-astra-recheck-plan.md`: all partly resolved, 10 edits asked for) and version 3 (`reviews/06-astra-confirm-plan.md`: 7 of 11 rows closed, 3 blockers and 1 minor left, all in sections 5.2 and 6) and version 4 (`reviews/07-astra-confirm-plan-v4.md`: 3 of those 4 closed, 1 blocker left: the reset floor depended on N). Section 13 lists every change. **Astra has not yet said yes to this version.**
+
+Labels: **M** = measured, raw output saved (file named). **M-report** = reported by a probe run whose raw output was not saved. **E** = estimate or arithmetic. **Target** = a number you set.
+
+Machine state: the afternoon runs were under load (six ffmpeg jobs from another project), with Low Power Mode on and on battery (checked 13:32 and 14:00), so they are probably pessimistic. The morning run (`run-10min-during-render.txt`) was under load; its power source and Low Power Mode state are unknown. Nothing was measured on the Elgato: it is not plugged in.
+
+## 1. Where this stands
+
+1. **The game has no 60 fps mode.** Rockstar confirmed 30 fps only on every console, PS5 Pro included (Engadget, 2026-11-18, relaying Kotaku; the original was not readable by our tools).
+2. **Apple's interpolator looks good enough to continue.** 9 hand-picked stills from the lossy OBS recording: 3 clean, 5 minor artifacts, 1 obvious (near-camera foliage). Each is a real motion-compensated midpoint, not a blend (`probes/out/motion_1..9/`). A green fringe appears on the top edge in 7 of 9 (up to about 10 px). Quality in motion is not judged yet.
+3. **The 60 ms total target needs a capture-only path of about 26.7 ms (E). Nothing measured so far suggests that is reachable; nothing rules it out.** The frame-generation part costs 33.3 ms by construction (section 3). The two numbers that decide the project are unmeasured: the card's capture latency and the display path's latency in full screen.
+4. **The starting design changes** in capture, upscale, presentation and pacing (section 2).
+
+## 2. Verdict on the starting design
+
+| # | Starting design | Verdict | Reason |
+|---|---|---|---|
+| 1 | Capture 1080p `420v`, PS5 at 1080p, HDR off | **Change: ask for 1080p `420v`, accept what arrives, normalise to ≤ 1920×1080 `420v`** | Your OBS scene captures 2560×1440 with the card's tone mapping off (M: OBS scene file and log). On upstream OBS source, OBS holds the device's configuration lock for the whole session (not checked on your installed 33.0.1). Whether a second app can attach is untested and reports conflict. The native 1080p path is still graded separately when available. |
+| 2 | Cadence: timestamps + subsampled luma difference | **Keep, add a phase flywheel and a separate pair-safety rule** | On a static picture new and repeated frames look the same. Whether a pair is safe to interpolate is a stricter question than whether the detector is locked. |
+| 3 | VT low-latency interpolation, 1080p, phase 0.5 | **Keep** | M: 1080p p50 12.80–15.32 ms, p99 14.32–21.10 ms across the saved non-contended runs (`run-10min-during-render.txt`, `interp_speed_res.txt`, `vt_interp_swift.txt`; different pacing and APIs). With a second GPU process: p50 17.88, p99 41.82. Time moves in steps: 1280×720 ≈ 5 ms, 1600×896 ≈ 10.3 ms, 1080p ≈ 14.5 ms. |
+| 4 | Upscale with MetalFX or VT low-latency super resolution | **Change: bilinear in the conversion pass first; MetalFX compared in phase 4; VT super resolution out** | M: VT low-latency super resolution refuses 1080p input (max 1280 px per side, `vt_limits.txt`). MetalFX 1080p → 3456×1944: 3.44 ms GPU p50 / 4.50 p99 with the GPU otherwise quiet (M-report: copied from the console after a later run overwrote the file); M: 3.46–3.70 p50, 8.0–9.0 p99 with the GPU shared. M-report: convert + final pass 0.63 ms p50. Astra chose the same order independently. |
+| 5 | `CAMetalDisplayLink`, 120 Hz slots, drift controller | **Change: slot reservation by ceiling rule; test 120 Hz and 59.94 Hz modes; plain `present()` only** | E: 59.94 Hz input on a fixed 120 Hz grid needs one 25 ms hold every 8.34 s, which fails the "≤ 1 glitch per 15 s" target if counted. M: the panel lists a fixed 59.94 Hz mode (`probes/out/display_modes.txt`). M-report: `present(atTime:)` aborts the process when a display link drives the layer. M: callback to reported presentation 41.56 ms p50 in a small window (`present_probe-60s-hud0-underload.txt`); full screen unmeasured. |
+| 6 | Audio, HUD | **Keep** | Audio must not touch BlackHole or the Elgato audio device's sample rate, so `ps5audio` keeps working. |
+| 7 | OBS coexistence: test first | **Keep; it is the first hardware test** | Your own `ps5rec` tool assumes the card is exclusive. Two forum reports disagree. |
+| 8 | Plan B (own optical flow or RIFE) | **Defer** | Plan B waits for the next frame too, so it cannot fix latency. |
+
+Also: the display is in a scaled mode (M: 4112×2658 backing on the 3456×2234 panel), so output would be resampled. The app must run in the native mode.
+
+## 3. Latency: three separate budgets
+
+`H` = 16.683 ms (one frame at 60000/1001 Hz). `S` = one display slot: 8.333 ms at 120 Hz, 16.683 ms at 59.94 Hz.
+
+### 3.1 What frame generation adds: fixed by the schedule
+
+Both modes compute the same *baseline slot* for a real frame: the rule in section 5.2 does not look at `N`, and applies the same pickability floor in both. Framegen reserves baseline + `N`. So **the reserved slots differ by exactly N for the same inputs: D = N × S**. The display link's lead time and slot rounding apply to both modes and cancel. What reaches the glass is measured separately (G5, task 3.3): a missed callback or a late present can add to either mode.
+
+| Display | N | D |
+|---|---|---|
+| 120 Hz | 4 | 33.33 ms |
+| 120 Hz | 5 | 41.67 ms |
+| 59.94 Hz | 2 | 33.37 ms |
+| 59.94 Hz | 3 | 50.05 ms |
+
+**D = 33.3 ms meets the ≤ 35 ms target by construction. The open question is how often the midpoint is ready in time.**
+
+### 3.2 Midpoint readiness: the real risk
+
+The midpoint's slot is one frame (H) before B's. In the worst clock phase the time available from B's arrival to the midpoint's pick deadline is `D − H`. Costs besides interpolation (cadence verdict, normalise copy, dispatch, texture setup) are taken as 1.1 ms (E; sampler alone is M 0.04–0.13 ms; the rest is unmeasured).
+
+**The table is nominal.** It assumes B's first copy arrives exactly 2H after A's. Any later arrival of B (capture jitter, unmeasured) comes off every cell one for one, and so does a normalise copy slower than assumed. The pacer's tolerance band is late-only (section 5.2), so it never shortens this window. The deadline check in the app uses the real arrival time and the real reserved slot, not this table.
+
+| Display, N | Window `D − H` | Margin at 14.51 (M p50, paced) | at 18.28 (M p99, paced) | at 41.82 (M p99, second GPU user) |
+|---|---|---|---|---|
+| 120 Hz, 4 | 16.65 | **+1.04** | **−2.73** | −26.27 |
+| 59.94 Hz, 2 | 16.68 | +1.07 | −2.70 | −26.24 |
+| 120 Hz, 5 | 24.98 | +9.37 | +5.60 | −17.94 |
+| 59.94 Hz, 3 | 33.37 | +17.76 | +13.99 | −9.55 |
+
+Reading: at N = 4 the median midpoint just makes it in the worst phase and the slow tail does not. The phase drifts through all values on a 120 Hz display, so only part of the time is worst-case. A missed midpoint shows as a held real frame (one 33 ms interval) and is counted. The miss rate must be measured; it cannot be computed from these percentiles.
+
+Ways to gain margin: a machine that is plugged in, idle and out of Low Power Mode (unmeasured); 1600×896 interpolation (M p50 10.28, p99 12.32 over 8 s: about +4 ms); 1280×720 (M p50 4.84, p99 8.04: about +10 ms, generated frames clearly softer). 720p does **not** make N = 3 safe at 120 Hz (margin −0.8 ms at its p99).
+
+### 3.3 Total against the TV: unknown
+
+| Stage | Low | High | Label |
+|---|---|---|---|
+| Card + USB + delivery to the app | 30 | 66 | E. No Elgato figure exists; the low value is from a search summary. |
+| Ready → next usable slot | 0 | < 8.3 (120 Hz), < 16.7 (59.94 Hz) | E |
+| Display callback → reported presentation | ≈ 8 (hypothesis for full screen) | 41.6 | high value is M p50, small composited window |
+| **Capture-only, Mac side** | **≈ 38** | **≈ 116–124** | E, illustrative sums |
+| Framegen at N = 4 / 2 | +33.3 | +33.4 | section 3.1 |
+| **With generation** | **≈ 71** | **≈ 149–158** | E |
+
+The TV's own processing is subtracted in the real measurement, and the Mac panel's scan-out and pixel response are not in this table. So the true number comes only from filming both screens (G5).
+
+**Your two targets together:** total ≤ 60 ms requires capture-only ≤ 26.7 ms. A capture-only result at the phase 2 bar of 50 ms would give about 83 ms total.
+
+## 4. Gates
+
+### Probe-only (no app code)
+| ID | Question | Needs | Method | Outcome recorded |
+|---|---|---|---|---|
+| G1 | Display path in full screen: callback-to-presentation time and pacing in 120 Hz and 59.94 Hz modes | plugged in, Low Power Mode off, other jobs finished, the screen for about 5 min | `probes/present_probe`, **display-link backend** (the one section 5.2 is written for), after these changes: content is a counter at positions H apart (60000/1001 Hz), reserved by the section 5.2 rule with `base` = 0 and N = 0; log the display mode actually applied, every slot's content id, skipped callbacks and zero presentation times. A plain `nextDrawable` loop is run too, timer started before `nextDrawable()`, as a diagnostic only: it cannot pass the gate, because it has no slot grid to reserve on. | per display mode: reported-presentation minus callback-entry time, p50 and p99; % of content intervals at 16.68 ± 2 ms; glitches in every rolling 15 s. **Pass = in at least one display mode, with the display link: p99 latency ≤ 20 ms, ≥ 99.5 % of intervals in band, and ≤ 1 glitch in every rolling 15 s window, over 5 minutes.** |
+| G2 | What does the card offer and deliver? | Elgato on USB, 1 min | `probes/list_capture` (list), then `--open` after its fixes | negotiated USB speed, advertised formats and rates, active format, delivered subtype and IOSurface backing. "Uncompressed" is marked verified only with transport evidence. |
+| G3 | Can OBS and a second app capture together? | Elgato, PS5, OBS already recording to disk in its existing configuration; no helper restart, no scene edit | `probes/list_capture --open` after fixes: `canAddInput`/`canAddOutput` checks; distinct results for permission denied, lock denied (-11817), device in use (-11815), preset renegotiation, zero frames | both clients' frame counts, audio meter and OBS drop counters before / during / after. If sharing fails: "simultaneous mode blocked in the current setup" and the fallback list in `reviews/phase1-evidence/coexistence.md` applies. |
+| G4 | Idle interpolation speed | plugged in, Low Power Mode off, no other jobs | `probes/interp_speed_res "<recording>" 1500 600 1920 1080 33.37 1` | p50/p95/p99/max against the target p99 ≤ 12 ms. Pass or fail is recorded; the target stays until you change it. |
+
+### App-dependent
+| G5 | Capture-only latency against the TV | phase 2 build, PS5, TV, phone at 240 fps | section 12 | distribution (median, worst), camera uncertainty ± 4.2 ms, TV picture mode, go / no-go from you |
+
+## 5. Architecture
+
+One process, Swift, one SwiftPM package, no third-party code.
+
+```
+Elgato ─► Capture ─► Sample luma ─► Normalise ─► Conductor ─────────► Presenter ─► CAMetalLayer
+           (AVCapture)  (as delivered)  (≤1080p 420v)   │   ▲   (reserved items)      │
+                                                        ▼   │                         └─ slot observations ─► Conductor
+                                                   Interpolator (VT, one in flight)
+Elgato audio ─► Audio ring ─► delay ─► chosen output device
+```
+
+**The Conductor is the single owner of scheduling.** It runs on one serial queue (the capture queue). It owns the `CadenceDetector`, the `Pacer`, the epoch counter, slot reservations and cancellation. Only the Conductor creates a `FrameID`: a source delivers a sequence number and the Conductor stamps the current epoch on it. Capture frames, interpolator completions and source events are all delivered to it on that queue. The presenter never decides timing: it publishes each slot's time through a lock-free single-writer snapshot and consumes reserved items.
+
+| Stage | Thread | Owns | When late or failing |
+|---|---|---|---|
+| Capture | capture queue | the device buffer, until the callback returns | drop callback → `SourceEvent.framesDropped`, one ledger row per dropped frame (`dropped:preCopy:<reason>`), and the next frame carries `droppedBefore` |
+| Sample | capture queue | – | plane-0 luma of 8-bit bi-planar input only. Any other subtype → `unsupportedInput` + 1, generation off, real-only through the normaliser |
+| Normalise | capture queue | pool of 6 IOSurface `420v` buffers at the working size | **Device buffers never leave this stage: every frame is copied into the app pool, with no exception for input that is already 1080p `420v`** (`VTPixelTransferSession`; cost measured in task 2.2). The type system enforces it: downstream code accepts only `PoolBuffer`, which only the pool can create. Pool empty → frame dropped, `poolExhausted` + 1, ledger row `dropped:preCopy:poolExhausted` |
+| Conductor | capture queue | detector, pacer, epoch, reservations | never blocks |
+| Interpolator | VideoToolbox's queue; completion hops to the capture queue | one `VTFrameProcessor`, destination pool of 4 | one call in flight. Busy → that midpoint is not requested, `interpBusy` + 1. Completion with a stale epoch or after its pick deadline → discarded, `interpStale` / `interpLate` + 1. 30 failures in a row → generation off |
+| Presenter | display-link thread | drawable, textures (released in the command buffer's completion handler), HUD | each slot: show the item reserved for it; none → hold the last image, `held` + 1 |
+| Audio | audio I/O thread | ring buffer | underrun → silence, `audioUnderrun` + 1, re-anchor |
+
+**Epochs.** The Conductor increments the epoch on: cadence contradiction, capture format or size change, device disconnect or runtime error, timestamp jump (> 0.5 s or backwards), display mode or slot-grid change, sleep/wake, a change of N, mode switch. Every reservation and every interpolation request carries its epoch. On an epoch change: pending generated items are cancelled, no new pair is accepted until section 5.1's pair-safety rule holds again, the pacer re-anchors on the next slot observation, and real frames keep flowing.
+
+**Commit boundary.** An item is committed when the presenter has encoded it into a command buffer for a slot. Cancellation works only before that. The trace records whether a cancelled item was already committed (`cancelTooLate` + 1).
+
+**Words.** *Real-only*: generation off, each unique frame shown once (content changes every 2H on a 30 fps game). *Framegen*: real and generated alternate (content changes every H). *HDMI passthrough*: only the cable from the card to the TV. Cadence states: `locked22`, `native60`, `unknown`.
+
+### 5.1 Cadence: verdict, state and pair safety are three things
+
+**Verdict and state: `probes/cadence_ref.py` is the specification.** The Swift detector matches it row for row on the golden files (verdict, state, flags). In short: mean absolute luma difference on a sparse grid (every 32nd row, every 4th pixel, scaled to the delivered size; M: p50 39–41 µs, p99 111–127 µs on three saved traces); adaptive bands from a running noise floor and motion level; phase prediction in `locked22` so a changed frame in the expected slot is `new` at once; lock is kept through one lost copy; `native60` when at least 10 of the last 12 verdicts are `new`; static picture keeps the phase. Thresholds are starting values, fitted on the first live trace and scored on a second, separately labelled one. The plan no longer states its own transition rules. Nothing is filtered before `ingest`: a frame whose timestamp is at most half a period after the previous one is passed in like any other, and the detector does what the reference does (counts `timestampAnomalies`, advances one slot, classifies normally).
+
+**Pair safety is decided by the Conductor, not the detector.** A midpoint between unique frames A and B is requested only if all hold:
+- state is `locked22` and has been for at least 4 unique frames in this epoch;
+- A and B are consecutive unique frames; their first-copy timestamps are 2H ± 0.25H apart;
+- no capture drop was reported between them and neither verdict came through late promotion;
+- B is not flagged `sceneCut`;
+- the interpolator is idle, and the midpoint's pick deadline has not passed.
+
+Otherwise B is shown as a real frame at its reserved slot and nothing else happens. A contradiction (a `new` frame where a repeat was predicted, or a repeat where a change was predicted while the picture was moving) starts a new epoch.
+
+**Known limits, stated plainly.**
+- `A, A, B` is the same prefix for `A, A, B, B` and `A, A, B, C`. The break is seen one frame later. If the midpoint was already committed, it is shown.
+- A change confined to chroma or to pixels between the sampled positions is not seen. A scalar luma metric cannot detect it, and the offline check uses the same metric, so it cannot catch it either. An independent audit (full-plane compare on a recorded live trace, offline) is part of task 2.4.
+- A reported drop can make a verdict take longer than one frame of wall time.
+
+### 5.2 Pacer: one position timeline for both modes
+
+**Positions.** While the state is `locked22`, the output timeline has a position every H: one at each unique frame's first-copy capture time, and one halfway between consecutive unique frames. In `native60` and `unknown` there is a position at each `new` frame. **Both modes reserve every position, in time order.** In framegen mode a midpoint position holds the generated frame. In real-only mode the same position is reserved and left empty, so the presenter holds the previous real frame there. The slot rule below never looks at `N`: it gives each position a **baseline slot**, identical in both modes for the same inputs, and the reserved slot is baseline + `N`.
+
+Baseline earliest glass time of a position at content time `c`: `g = c + base`. `base` is the calibrated minimum from capture timestamp to pickable (0 in the G1 probe; measured in real-only mode at G5). The reserved slot's earliest glass time is `g + N × S`. `N = 0` in real-only mode.
+
+- **Grid.** The presenter numbers slots with one counter that is never reset or renumbered, across epochs and display-mode changes (a missed callback advances it by the rounded gap). The grid is (anchor slot, anchor time, period): the latest observed slot, its `targetPresentationTimestamp`, and the median of the last 120 differences. Time of slot `k` = anchor time + (`k` − anchor slot) × period. A refit changes the predicted time of future slots, never an index. No constant is used.
+- **First position of an epoch.** It is always a real frame: a midpoint needs two unique frames of the same epoch. `baseline = max(first slot whose time ≥ g, last real baseline + 1)`, then the pickability floor below. **The pacer keeps the baseline of the last real frame it reserved across a reset; a reset only forgets the band.** Real frames already reserved survive an epoch change in both modes, at the same baseline, so this floor is the same in both modes and the difference stays exactly N. Midpoints of the old epoch never constrain the new one: uncommitted ones are cancelled, and a committed one sits below `nextPickable`, which the pickability floor already clears (reserved slot ≥ `nextPickable` + N). **A change of N** is an epoch change and not a comparison between modes: the surviving real frame sits at its old N, so the floor is raised by `max(0, N_old − N_new)` and the new slot is still later than it.
+- **Every later position.** Try `predicted = previous slot + step` (step = 2 at 120 Hz, 1 at 59.94 Hz). Keep it when its time lies in `[g, g + S + 2ε)`, ε = 1.5 ms. Otherwise recompute the first slot whose time ≥ `g`. **The band is late-only: no position is ever given a slot whose predicted time, at the moment of reservation, is earlier than its `g`.** The price is up to 2ε = 3 ms of extra delay just before a correction. Sustained flapping would need timestamp jitter above 2ε peak to peak.
+- **Pickability floor, on the baseline.** A real frame whose baseline is lower than `nextPickable` (it arrived too late for its slot) is raised to `nextPickable` (`lateArrival` + 1). Because the floor is applied to the baseline, it is the same in both modes. A midpoint position is never floored: in real-only mode it is empty, and in framegen mode its reserved slot is `N` slots later. If that reserved slot is itself no longer pickable, the midpoint is not requested (`midpointMiss` + 1).
+- **A reservation never moves.** If a baseline is not later than the last baseline: a midpoint position is dropped (`.collision`, the previous real frame is held one more slot); a real frame takes `last + 1` (`.pushedLate`) and the following midpoint position is skipped (`.catchUpSkip`), which removes one position and brings the timeline back.
+- **Refit tolerance.** A reservation is judged against the grid as it was when the reservation was made. A later refit can move a reserved slot's time by the period error × the look-ahead (E: well under 0.1 ms over 6 slots; the period error is read from G1's per-slot log). The ledger stores both the predicted slot time at reservation and the observed target time; live runs allow 0.25 ms.
+- **Order of work.** When B's first copy arrives, the Conductor reserves the midpoint position and then B's position, and only then, if the pair is safe (section 5.1) and the mode is framegen, dispatches to VideoToolbox. A missing or late midpoint leaves B's slot unchanged.
+- **Expected behaviour (E).** 120 Hz: H is 2.002 slots, so with step 2 the slot time falls behind `g` by 1/60 ms per position and one extra slot (a 25 ms interval) is inserted every 500 positions = 8.34 s, about 72 in 10 minutes. 59.94 Hz: only the true offset between the PS5's clock and the panel's; at 50 ppm one correction per 334 s. Counted separately: `driftSlip`, `startupAlign`, `epochReanchor`, `midpointMiss`, `collision`, `pushedLate`, `catchUpSkip`, `lateArrival`.
+- **Parity.** At 120 Hz the presenter's even/odd alignment follows from the reservations; the presenter has no controller of its own.
+- **Checked.** `probes/pacer_sim.py` simulates this rule for 10 minutes at every starting phase, with no jitter, ± 1 ms alternating jitter and ± 1 ms random jitter. Version 4 adds: framegen slots equal real-only slots + N in every case; 5 % of real frames arriving 5–40 ms late; 2 % of positions missing; ± 2.5 ms random jitter (5 ms peak to peak, wider than 2ε); an all-real stream; an epoch reset in mid-run with no timestamp jump, a jump of −50 ms (the kept baseline then binds) and +80 ms; a change of N at the reset (4→0, 0→4, 5→4, 2→3). All pass, and removing the reset floor from the script makes it fail. Not simulated: a grid whose period is refitted during the run (covered by the refit tolerance above and by task 3.2), and the commit clock (the argument for committed midpoints above is by construction, tested in task 3.2). Result (M, simulation): 120 Hz: at most 73 corrections, nothing dropped; 59.94 Hz at −50, 0 and +50 ppm: at most 3 corrections and 2 dropped midpoint positions; no slot before its `g` and no shared slot in any case. The first version of the rule failed this check on a display slower than the source (it pushed every frame); the collision rule above is the fix. The Swift `Pacer` must reproduce this script's slot sequences (task 3.2).
+
+### 5.3 Display mode
+
+On start the app enumerates modes, switches the built-in display to 3456×2234 at the chosen rate with `CGBeginDisplayConfiguration` / `CGConfigureDisplayWithDisplayMode` / `CGCompleteDisplayConfiguration(config, .forAppOnly)`, then reads back and logs the mode actually applied. If the switch fails, the app says so and runs in the current mode with a warning in the HUD. Restoration after a crash is tested once in task 2.3 before anyone relies on it. Window: borderless at the screen frame; the picture is 3456×1944 with 145-pixel bars.
+
+### 5.4 Generated-frame edge fix (provisional)
+
+Rows 0–11 and the last 2 rows of a generated frame are drawn from a 50/50 mix of its two real frames. Unverified in motion, and the fringe may not exist with a true 1080p source. Checked on the first live capture; removed if not needed.
+
+## 6. Interfaces
+
+Frozen for phase 2. The lead writes these into `Sources/FrameGenCore/Types.swift` and `Sources/FrameGen/Contracts.swift` in task 2.0, so every implementer compiles against the same file.
+
+```swift
+// ── FrameGenCore (no AppKit, AVFoundation, Metal or VideoToolbox) ──
+public enum CadenceState: String, Sendable { case unknown, locked22, native60 }
+public enum FrameVerdict: String, Sendable { case new, duplicate }
+public struct CadenceFlags: OptionSet, Sendable { public let rawValue: UInt8
+    public init(rawValue: UInt8)
+    public static let sceneCut = CadenceFlags(rawValue: 1), staticPicture = CadenceFlags(rawValue: 2), phaseFlip = CadenceFlags(rawValue: 4),
+        timeGap = CadenceFlags(rawValue: 8), latePromotion = CadenceFlags(rawValue: 16), first = CadenceFlags(rawValue: 32), timeReset = CadenceFlags(rawValue: 64) }
+public struct CadenceConfig: Sendable { /* every threshold in cadence_ref.py: same names in camelCase, same defaults, all `public var` */ public init() }
+public struct CadenceInput: Sendable {
+    public var hostTime: Double        // seconds
+    public var lumaDiff: Double?       // nil for the first frame after init or reset (the reference's `first`), or an unsupported buffer
+    public var droppedBefore: Int
+    public init(hostTime: Double, lumaDiff: Double?, droppedBefore: Int)
+}
+public struct CadenceOutput: Sendable { public var verdict: FrameVerdict; public var state: CadenceState; public var previousState: CadenceState
+    public var flags: CadenceFlags
+    public var promotedFirstCopyTime: Double?     // set with .latePromotion: the earlier frame's timestamp
+    public init(verdict: FrameVerdict, state: CadenceState, previousState: CadenceState, flags: CadenceFlags, promotedFirstCopyTime: Double?) }
+public struct CadenceDetector: Sendable { public init(config: CadenceConfig); public mutating func ingest(_ i: CadenceInput) -> CadenceOutput; public mutating func reset() }
+
+public struct SlotGrid: Sendable { public var anchorSlot: Int64; public var anchorTime: Double; public var period: Double; public var nextPickable: Int64
+    public func time(of slot: Int64) -> Double }  // anchorTime + Double(slot - anchorSlot) * period. Slot indices come from one presenter counter and are never renumbered
+public struct PacerConfig: Sendable { public var stepSlots: Int /* 2 or 1 */; public var base: Double; public var delaySlots: Int /* N */; public var epsilon: Double }
+public enum SlotDecision: Sendable { case slot(Int64), pushedLate(Int64), collision, catchUpSkip, gridNotReady }   // slot values are baseline + N
+public struct Pacer: Sendable {                   // owned and mutated only by the Conductor
+    public init(config: PacerConfig)
+    public mutating func reset(delaySlots: Int)   // on every epoch change; the N to use from now on. Forgets the band, keeps the last real baseline and the N it was reserved with (5.2)
+    public mutating func reserve(positionTime: Double, isRealFrame: Bool, grid: SlotGrid) -> SlotDecision   // call for every position, in time order
+}
+// Every public struct above has a public memberwise init; they are omitted here for space except where shown.
+
+// ── FrameGen ──
+struct FrameID: Hashable { let epoch: UInt32; let sequence: UInt64 }   // created only by the Conductor
+struct PoolBuffer { let pixelBuffer: CVPixelBuffer; fileprivate init(_ b: CVPixelBuffer) }   // only BufferPool (same file) can make one
+final class BufferPool { init(width: Int, height: Int, count: Int) throws; func take() -> PoolBuffer? /* nil = exhausted */ }
+struct SourceFrame { let sequence: UInt64; let buffer: PoolBuffer /* 420v, working size */
+    let hostTime: Double; let arrivalTime: Double; let lumaDiff: Double?; let droppedBefore: Int
+    let transferFunction: String? /* the delivered buffer's kCVImageBufferTransferFunctionKey, nil if absent */ }
+final class CapturedFrame { let id: FrameID; let frame: SourceFrame }      // made by the Conductor
+enum SourceEvent { case formatChanged(width: Int, height: Int, fourcc: UInt32), disconnected, runtimeError(Error), permissionDenied, noSignal
+    case framesDropped(firstSequence: UInt64, count: Int, reason: String, hostTime: Double) }   // every frame lost before the copy: device drop, pool exhausted, unsupported subtype, replay behind.
+    // A source's `sequence` counts every frame the device or file produced, delivered or not, with no gaps. The lost frames are firstSequence ..< firstSequence + count;
+    // the Conductor makes one FrameID and one items.csv row for each.
+protocol FrameSource: AnyObject {                 // LiveCapture, FileReplay (paced on the host clock from a start anchor; drops frames when behind, counted)
+    func start(queue: DispatchQueue, pool: BufferPool, onFrame: @escaping (SourceFrame) -> Void, onEvent: @escaping (SourceEvent) -> Void) throws
+    func stop()
+}
+struct PairRequest { let previous: CapturedFrame; let next: CapturedFrame; let midpointID: FrameID; let contentTime: Double; let pickDeadline: Double }
+enum InterpError: Error { case busy, notReady, unsupportedSize, processing(Int), shutDown }
+final class Interpolator {
+    init(width: Int, height: Int) throws          // limit preflight + warm-up call
+    /// Returns .busy at once without calling completion. Otherwise completion is called exactly once, on `queue`.
+    func request(_ r: PairRequest, queue: DispatchQueue, completion: @escaping (PairRequest, Result<PoolBuffer, InterpError>, _ start: Double, _ end: Double) -> Void) -> InterpError?
+    func shutdown()                               // waits for the call in flight; later requests return .shutDown
+}
+struct PresentItem { let id: FrameID; let generated: Bool; let buffer: PoolBuffer; let slot: Int64
+    let edgeSources: (PoolBuffer, PoolBuffer)? }
+enum SlotOutcome { case shown(FrameID), held(FrameID?) /* previous image again */, skipped /* no drawable, or the callback was not delivered */ }
+struct SlotReport { let slot: Int64; let targetTime: Double; let pickTime: Double; let outcome: SlotOutcome
+    let gpuStart: Double; let gpuEnd: Double; let presentedTime: Double /* 0 = not presented */ }
+final class Presenter {
+    init(layer: CAMetalLayer, stepSlots: Int) throws
+    func start(); func stop()                     // main thread, once each
+    func enqueue(_ item: PresentItem)             // Conductor queue only
+    func cancel(epochBefore: UInt32, generatedOnly: Bool) -> [FrameID] // drops uncommitted items of older epochs (generated ones only: real frames keep their slots);
+                                                  // returns the ones already committed (they will be shown)
+    var slotGrid: SlotGrid? { get }               // lock-free snapshot, written on the display thread
+    var onSlotReport: ((SlotReport) -> Void)?     // called on a utility queue, never on the display thread
+}
+```
+
+**Two ledgers, written under `runs/<date-time>/`.**
+- `items.csv`: one row per frame the device or file produced (including frames lost before the copy) and per midpoint position, whatever became of it: id, generated, capture PTS (host), arrival time, luma diff, verdict, state, flags, pair id, reserved slot, predicted slot time at reservation, interpolation start/end, **one** terminal disposition (`shown`, `dropped:preCopy:<reason>`, `dropped:<reason>`, `emptyPosition` (real-only), `notRequested:<reason>`, `late`, `stale`, `cancelled`, `collision`, `catchUpSkip`, `unpresentedAtExit`), and a separate yes/no column `cancelTooLate` (a cancelled item that was already committed: its disposition is `shown`, so it is counted once).
+- `slots.csv`: one row per slot of the grid from first to last callback: slot, target time, pick time, outcome (`shown` id, `held` id, `skipped`), GPU start/end, presented time (0 kept). A slot with no callback gets a `skipped` row written by the Conductor when the next slot is observed.
+
+**Golden-file mapping for task 2.1.** The golden CSV columns are `frame,is_new,state,flags,offline_is_new`. `is_new` 1/0 = `.new`/`.duplicate`. `state`: `UNKNOWN`, `LOCKED_2_2`, `PASSTHROUGH_60` = `.unknown`, `.locked22`, `.native60`. `flags` (space-separated): `first`, `timeReset`, `gap` = `.timeGap`, `latePromotion`, `sceneCut`, `static` = `.staticPicture`, `phaseFlip`; an entry `X->Y` means `previousState` = X and `state` = Y on that row. `offline_is_new` is not produced by the detector.
+- `counters.txt` and `run.json` (mode, display mode applied, N, working size, power state, load average).
+
+`tools/stats.py` computes every acceptance number from these, including rolling 15 s glitch windows and generated yield (midpoints shown ÷ midpoint opportunities). A hand-audited fixture with known skipped slots and wrong ids is part of its tests.
+
+## 7. Phases and tasks
+
+One bounded call per task, each with a skill file and an engineered prompt written to `prompts/` before the call. Sol's code is reviewed by Sonnet, Sonnet's by Sol; Astra reviews each phase's diff with the numbers. The lead builds, runs and measures everything before it counts.
+
+| Phase | Task | Owner | Skill | Pass line |
+|---|---|---|---|---|
+| 1b | G1, G4 (no hardware); G2, G3 (with the card) | Lead for probes, you for hardware | metal-present | each gate's outcome recorded as pass / fail / unavailable with machine state; the branch taken is written in RESULTS.md |
+| 2 | 2.0 Package skeleton, shared types (section 6), `scripts/make-app.sh` with permission strings, `run.json` writer | Lead | – | `swift build` and `swift test` green on an empty implementation |
+| 2 | 2.1 `CadenceDetector` | Sol | capture-cadence | equals `cadence_ref.py` on every row of every golden file; the 6 self-test cases plus time-reset, duplicate-delivery and late-promotion cases pass |
+| 2 | 2.2 `LiveCapture`, `FileReplay`, `BufferPool`, luma sampler, normaliser | Sol | capture-cadence | replay of 3 windows paced on the host clock: delivered count and rate within 0.1 % of the file's; sampler + detector p99 < 0.3 ms inside the app; normalise cost p50/p99 reported; BT.709 colour-bar check within 1 code value; the delivered buffer's transfer-function attachment is logged and carried in `SourceFrame`; every `SourceEvent` case, including `framesDropped`, has a test |
+| 2 | 2.3 App shell, display-mode switch, `Pacer` (N = 0), `Presenter`, both ledgers | Sonnet | metal-present | **(a)** native 60 counter source, 10 min: ≥ 99.5 % of *content* intervals at 16.68 ± 2 ms, ≤ 1 glitch in every rolling 15 s; **(b)** real-only on doubled input: content intervals at 33.37 ± 2 ms to the same percentages; ledger equations hold (`captured = shown + dropped + …`, `slots = shown + held + skipped`); display mode restored after a forced kill |
+| 2 | 2.4 `tools/stats.py`, offline two-pass check, full-plane audit of the luma metric, HDMI-origin event detector for the phone test | Sonnet | capture-cadence | reproduces the saved probe numbers; fails the hand-made bad fixture |
+| 2 | **G5** capture-only latency against the TV | you + lead | – | section 12; go / no-go from you |
+| 3 | 3.1 `Interpolator` | Sol | vt-interpolation | 10 min paced, 0 failures; moving-square test: square found at the midpoint position **and** no square at either end position above 25 % contrast; busy, late, pool-exhausted, shutdown-race and rebuild tests pass |
+| 3 | 3.2 `Pacer` with N > 0, Conductor pair logic, epochs | Sol | metal-present §pacing | simulated clocks: exact slot and content id sequences for 59.94 vs 120.000, 59.94 vs 59.94 ± 50 ppm, every starting phase in 0.1 S steps, ± 1 ms jitter at a boundary, missing B, late real frames, busy interpolator, epoch reset with a real frame still pending and a midpoint already committed, timestamp jump backwards, grid refit, N change up and down. Framegen slots = real-only slots + N on the same inputs. No two items in one slot. No slot whose predicted time at reservation is before its `g` (live: observed target ≥ `g` − 0.25 ms). Slot sequences equal `probes/pacer_sim.py` on its cases |
+| 3 | 3.3 Framegen wiring, cancellation, edge fix | Sonnet | all three | 10 min: ≥ 99.5 % content intervals at 16.68 ± 2 ms; ≤ 1 glitch in every rolling 15 s; matched real frames exactly N slots later than real-only; generated yield ≥ 99.5 %; every midpoint opportunity has a disposition |
+| 4 | 4.1 MetalFX against bilinear on identical moving scenes | Sonnet | metal-present | GPU p50/p99, deadline misses, and a sharpness-alternation measure (high-frequency energy of real vs generated frames) for both; the choice is yours from side-by-side clips |
+| 4 | 4.2 HUD | Sonnet | metal-present | both HUD states pass 3.3's pacing lines in one run; HUD numbers equal the ledgers' |
+| 4 | 4.3 Audio: Elgato audio → ring → delay (video delay − output device latency) → chosen output | Sol | capture-cadence §audio | flash-and-click test within ± 20 ms in real-only, framegen and across a switch; refuses BlackHole as the output; OBS "PS5 Audio" meter still moving with `ps5audio` running |
+| 5 | OBS at the same time, 30 min while actually streaming | Lead | – | achieved content rate equals the measured input rate; OBS dropped/missed counters compared over equal-length windows before and during; deadline-miss and temperature trends flat |
+| 6 | You drive; tune N, working size, thresholds | you + lead | – | your verdict saved; every changed setting re-runs the phase 3 lines |
+
+Phase 2 exists to produce G5 as early as possible.
+
+## 8. Risks, ranked
+
+| # | Risk | Evidence | Cheapest test |
+|---|---|---|---|
+| 1 | Capture + display latency exceed the budget before generation is added | E 30–66 ms and M 41.6 ms (small window) | G1 now; G5 at the end of phase 2 |
+| 2 | Midpoints miss their slot at N = 4 | margin +1.0 ms at median, −2.7 ms at p99 | G4, then phase 3 yield; fallback 1600×896 |
+| 3 | The card cannot be shared with OBS | conflicting reports | G3 |
+| 4 | Input cadence is not clean 2:2 | M: 27 three-frame + 27 one-frame runs in one minute of the recording, origin unknown; M-report: OBS config says 60.00024 fps | first live trace through `probes/cadence_trace.py stats` |
+| 5 | Pacing on a 120 Hz grid fails the glitch target | E: 25 ms hold per 8.34 s | G1 in 59.94 Hz mode |
+| 6 | PQ-coded input when sharing OBS's setup | inferred from the `ps5` helper's comments | first live frame; tone-map step in the shader if needed |
+| 7 | Artifacts in motion; changing HUD digits morph | stills only | phase 6 |
+| 8 | Heat over 30 min with OBS encoding | unmeasured | phase 5 |
+
+## 9. Decisions needed from you
+
+Settled 2026-11-19: the target screen is the MacBook's built-in display (user's answer). An external display is not in scope.
+
+1. **Go / no-go rule.** Total ≤ 60 ms requires capture-only ≤ 26.7 ms. Recommendation: keep "framegen adds ≤ 35 ms" as the hard bar, measure capture-only at G5, and decide then what total you accept.
+2. **Interpolation speed target.** p99 ≤ 12 ms has not been met in any saved run (best p50 12.80), all under load. Recommendation: run G4 properly first. If it still fails, add "generated yield ≥ 99.5 % at N = 4" as the bar that matters, and keep the glitch target beside it.
+3. **Display mode.** May the app switch the built-in display to native 3456×2234 while it runs, restored on quit? 120 Hz or 59.94 Hz is chosen from G1.
+4. **HDR and your stream setup.** (a) PS5 in SDR with a 1080p capture for frame-generation sessions, or (b) keep your current HDR / 1440p / LUT setup and have the app scale down and tone-map. Recommendation: decide after G3.
+5. **Your TV.** If it is a Samsung, try Game Motion Plus first. It is the only brand RTINGS lists with interpolation inside Game Mode. The added lag for your model is unverified, and reports for 30 fps input are mixed.
+
+## 10. Cut from the first version
+
+MetalFX (until phase 4), HDR output on the XDR panel, any relay to OBS (until G3 says one is needed), a user-facing low-resolution interpolation mode (the `Interpolator` takes a size parameter; nothing more), zero-copy capture, multi-display, Plan B.
+
+## 11. Not verified
+
+Everything on the Elgato (formats, transport, latency, sharing, timestamps, buffer type, duplicate noise floor, PQ content). Full-screen display latency and whether reported presentation time equals photons. Idle and plugged-in timings. Low Power Mode's effect. Display restoration after a crash. The green fringe on a true 1080p source. Quality in motion. PS5 menu labels on current firmware. Audio. That installed OBS 33.0.1 behaves like upstream source.
+
+## 12. First live session: run sheet
+
+**Before.** PS5 directly on the TV once: Settings → System → HDMI → HDCP off. Then Settings → Screen and Video → Video Output: VRR off, 120 Hz Output off, HDR as decided in 9.4 (labels unverified on current firmware). Cable PS5 → card IN, card OUT → TV, USB-C to a port on the Mac itself. Elgato Studio: Input EDID "Merged", then quit it. No headset in the controller. Mac plugged in, Low Power Mode off.
+
+**If something is wrong, the app shows which:** camera or microphone permission denied; card not found (matched by the id suffix `fd900af`, since the full id changes with the USB port); no signal or black frames (HDCP, cable order); frozen content; unsupported pixel format; USB negotiated below 5 Gbps.
+
+**HDR check on the first live frame (needed when your stream setup is active, decision 9.4).** The app logs the buffer's transfer-function attachment. The `ps5` helper's comments say the card then sends PQ-coded 8-bit video labelled Rec.709, so the label cannot be trusted: compare the PS5 home screen's black and white on the Mac against the TV. Washed-out greys and dim highlights on the Mac = PQ content. Then either the tone-map step is added to the shader and checked against the TV (a small phase 4 task), or PQ input is marked unsupported and frame-generation sessions run with the PS5 in SDR. Until that check is done, PQ input is unsupported.
+
+**Recovery rules.** Unplug, timestamp jump, sleep/wake, display change or format change → new epoch, generation off, real-only resumes on fresh timestamps, a new `VTFrameProcessor` is built if the old one failed. Every step is a counter.
+
+**G5 procedure.** The event must come from the HDMI signal, so the TV and the Mac show the same thing: use the game's pause menu opening (an abrupt full-screen change). Phone on a tripod, 240 fps, both screens in frame, the same height on each screen compared (top third). 20 events. Per event: frames between the change appearing on the TV and on the Mac × 4.17 ms. Report median, worst, and the TV's picture mode (Game Mode on).
+
+## 13. Changes from version 1 after Astra's review
+
+| Astra finding | Change |
+|---|---|
+| Pacer could assign before the target and oscillate; slip claims held only in ideal steady state | Section 5.2 replaced: ceiling rule on a measured grid, reservations in content order, ε anti-chatter, separate counters. Astra's rule adopted. |
+| Budget mixed readiness, schedule and total | Section 3 split into three; margin table by display mode added; "five slots is safe" and "720p allows 25 ms" removed |
+| Plan and reference detector disagreed; goldens cannot check pairs | Section 5.1: the reference is the spec for verdict and state; pair safety is a separate Conductor rule with its own tests |
+| Interfaces could not enforce ownership, deadlines, accounting | Section 6 rewritten: epochs, timed pair requests, single owner (Conductor), source events, two ledgers; device buffers never leave the capture stage in version 1 |
+| "Done when" lines could pass wrong work (task 2.3 most clearly) | Section 7 pass lines rewritten on content intervals, ledgers, rolling windows, yield |
+| Gates answered different questions | Section 4 rewritten; G5 moved out of "before app code" |
+| No live-session recovery procedure | Section 12 added; epoch rules in section 5 |
+| Evidence scope and provenance | Labels M / M-report / E throughout; RESULTS.md corrected |
+| "Cannot both hold" was wrong | Reworded in 3.3 and 9.1 |
+
+**Version 3, after Astra's re-check of version 2:**
+
+| Re-check finding | Change |
+|---|---|
+| Real-only and framegen reserved slots differently, so the difference came out as N − 1 slots | 5.2: one position timeline; both modes reserve every position, real-only leaves midpoint positions empty |
+| The ε-early pick removed the median margin | 5.2: the band is late-only, `[g, g + S + 2ε)`; 3.2 table labelled nominal |
+| Two items could land in one slot | 5.2: a reservation never moves; midpoint dropped, real frame pushed one slot and the next midpoint skipped |
+| The source stamped the epoch; device buffers could pass through | 5 and 6: the Conductor creates `FrameID`; `PoolBuffer` can only come from the pool; identity path deleted from the plan and the capture skill |
+| Duplicate-delivery rule differed between skill and reference | 5.1 and capture skill: nothing is filtered before `ingest`; fixture required |
+| Metal skill still graded drawable intervals and `frames.csv` | metal-present section 8 rewritten on content intervals from `slots.csv` |
+| G1 could pass on a backend the pacer cannot use; no pass statistic | 4: display link is the gated backend, `base` = 0, p99 ≤ 20 ms |
+| PQ input deferred with no test | 7 task 2.2 and 12: transfer function logged, black/white check, unsupported until verified |
+| Provenance of three numbers | header, section 2 and RESULTS.md corrected; display modes saved to `probes/out/display_modes.txt` |
+| Ledgers could not show frames lost before the copy or slots without a callback | 6: `framesDropped` event, `dropped:preCopy` rows, `skipped` slot outcome; `cancelTooLate` is a separate column |
+| Task 2.1 lacked initialisers and a golden-flag mapping | 6: public initialisers, `previousState`, mapping table |
+
+**Version 4, after Astra's confirmation pass on version 3 (`reviews/06-astra-confirm-plan.md`: 7 rows closed, 3 blockers, 1 minor):**
+
+| Confirmation finding | Change |
+|---|---|
+| The startup clamp `max(ceil, nextPickable)` was applied after N was added, so the first frame differed by N − 1 slots between modes | 3.1 and 5.2: the rule computes a baseline slot without N, floor included; reserved slot = baseline + N; the claim is about reserved slots, presentation is measured separately |
+| After an epoch reset the pacer forgot its last reservation while the presenter still owned a committed slot | 5.2 and 6: slot indices are one presenter counter that is never renumbered; refit tolerance stated; reset floor (first as `reset(firstFreeSlot:)`, replaced in version 5) |
+| `SlotDecision` could not tell a skipped midpoint from a collision; `framesDropped` had no sequence | 6: `.catchUpSkip`; `framesDropped(firstSequence:count:…)` with a gap-free source sequence; ledger disposition `catchUpSkip` and predicted slot time |
+| Task 3.2 asserted the weaker "target minus ε" | 7: pass line rewritten on `g`, with the mode identity and the reset case |
+| Morning run: Low Power Mode unknown, not only the power source | RESULTS.md row corrected |
+| Simulation covered neither mode comparison, late frames, missing positions, wide jitter, all-real streams nor reset | `probes/pacer_sim.py` extended; default sequences unchanged (27 cases compared with the version 3 script) |
+
+**Version 5, after Astra's check of version 4 (`reviews/07-astra-confirm-plan-v4.md`: 3 of 4 closed):**
+
+| Finding | Change |
+|---|---|
+| The reset floor `firstFree − N` made the first baseline of an epoch depend on N | 5.2 and 6: the floor is `last real baseline + 1`, kept inside the pacer across `reset(delaySlots:)`; no slot number is passed in from outside, so a survivor cannot be left out. Only a change of N raises it, by `N_old − N_new` |
+| The simulation took the bound as a number and did not compare modes with it binding | `probes/pacer_sim.py`: reset inside one run, with timestamp jumps and N changes; mode identity asserted with the floor binding; a mutation without the floor fails |
+
+Not adopted from that check: `max(ceil, firstFree) + N` with the same `firstFree` in both modes. With the same inputs the surviving real frame sits N slots later in framegen, so `firstFree` itself differs by N between modes; that formula would then give a difference of 2N at a reset (E: real-only survivor at 8 → new slot 9; framegen survivor at 12 → 13 + 4 = 17).
+
+Not adopted: Astra's exact-equality duplicate test as the primary rule (kept as the zero-noise-floor case of the adaptive bands, plus the offline full-plane audit), because no live buffer has been seen yet.
+
+exec
+/bin/zsh -lc 'cat research/README.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat research/RESULTS.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# ps5-framegen
+
+Research and test tools for one question: can a MacBook Pro show a 30 fps console game at 60 fps, live, by capturing it with a capture card and generating the in-between frames with Apple's own frame interpolator?
+
+**Status: stopped on 2026-11-19, before any app code was written.** The measurements showed that the added delay would land near 58 ms plus the capture card's own delay, against a target of 60 ms in total, and the owner chose to stop there. Everything learned up to that point is here so someone else can continue.
+
+What is in this repository is a plan, measurements, and single-file probes. There is no app.
+
+## Setup that was measured
+
+- PS5 Pro, game locked to 30 fps, sent as 60 Hz HDMI with every frame doubled
+- Elgato 4K S capture card (never opened by these tools: no live capture was run)
+- MacBook Pro, M3 Pro, built-in 3456×2234 display (120 Hz ProMotion), macOS 27.2.1
+- All timing runs were made with other heavy jobs running on the same machine (ffmpeg encodes), so they are pessimistic. No idle-machine number exists.
+
+## What was found
+
+| Question | Answer | Where |
+|---|---|---|
+| Can Apple's `VTLowLatencyFrameInterpolation` make the midpoint frames? | Yes, up to 1920×1080, `420v` only, one call in flight. 9 hand-picked stills: 3 clean, 5 minor artifacts, 1 obvious. Quality in motion was not judged. | `RESULTS.md`, `skills/vt-interpolation/SKILL.md` |
+| How fast is it at 1080p? | p50 12.8–18.1 ms, p99 14.3–22.3 ms across runs, all under load. The original bar (p99 ≤ 12 ms) was never met. 1600×900 is about 10–12 ms, 720p about 5 ms. | `RESULTS.md` |
+| Can VideoToolbox super resolution do the upscale? | No: it refuses 1080p input (1280 px per side at most). MetalFX spatial scaling 1080p → 3456×1944 costs about 3.4–4.7 ms of GPU time. | `probes/out/vt_limits.txt` |
+| Display path with `CAMetalDisplayLink`, full screen | 41.6 ms (120 Hz) and 49.9 ms (59.94 Hz) from callback to reported presentation. `preferredFrameLatency` 1 changes nothing. | `RESULTS.md`, gate G1 |
+| Display path with a vsync clock, `nextDrawable()` and plain `present()` | About 24.2–24.7 ms at 59.94 Hz when rendering starts 8 ms after the vsync tick. p99 25.2 ms in a run without GPU spikes, 40–42 ms in runs with them. | `RESULTS.md`, gate G1, second method |
+| Why that path flips between 24 and 40 ms | One frame gets queued ahead (at start-up, or after one late frame) and stays queued, because frames are produced and shown at the same rate. More drawables means a longer queue. Giving one drawable back when `nextDrawable()` blocks drains it. | `RESULTS.md`, `probes/present_probe.swift` (`--drain-ms`) |
+| 120 Hz or 59.94 Hz display mode? | 59.94 Hz. A fixed 120 Hz mode must hold one frame for 25 ms every 8.34 s, and its latency is no better. | `PLAN.md` 5.2, `RESULTS.md` |
+| What does frame generation itself add? | The real frames must be held back so the midpoint can be shown first: 33.4 ms (2 slots at 59.94 Hz). | `PLAN.md` 3 |
+| Total added delay | About 33 ms + 24 ms = 58 ms before the capture card's delay. The card was never measured. | `RESULTS.md` |
+
+## What was not done
+
+- No live capture. The capture card, its latency, its pixel formats and whether it can be shared with OBS are all untested.
+- No clean 5-minute run of either display method. The only 5-minute run was disturbed (see `RESULTS.md`).
+- No idle-machine interpolation timing.
+- No app: no capture stage, cadence detector, pacer, presenter or audio path in Swift. `PLAN.md` section 6 has the interfaces that were going to be written first.
+- The plan's last version (5) was **not** confirmed by the reviewing model; see below.
+- The `--drain-ms` option in the display probe was added last and reviewed by nobody.
+
+## How to continue
+
+1. Read `PLAN.md` (version 5). Section 4 lists the gates, section 5 the design, section 6 the frozen interfaces, section 7 the tasks with pass lines, section 12 the first live-session run sheet.
+2. Read `RESULTS.md` top to bottom: every number has its conditions and the file holding the raw output.
+3. Rebuild the probes you need. Each source file's first comment has its build command and usage. Example:
+   ```sh
+   xcrun swiftc -O -swift-version 5 -target arm64-apple-macos27.0 probes/present_probe.swift -o probes/present_probe
+   python3 probes/pacer_sim.py            # checks the slot rule in PLAN.md 5.2
+   probes/present_probe --pacer-selftest  # Swift port, same sequences
+   ```
+4. The probes that read a video expect your own recording of 30 fps gameplay inside a 60 fps file. No footage is included.
+5. Open decisions are in `PLAN.md` section 9. The first thing worth measuring is the capture card's own delay, because it decides whether the whole idea is acceptable.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `PLAN.md` | The plan, version 5, with a change table per version |
+| `RESULTS.md` | All measurements |
+| `MODELS_LOG.md` | Which model did which task, and what was accepted or rejected |
+| `OPTIONS.md`, `SESSION_PROMPT.md` | The original brief |
+| `probes/` | Single-file test programs (Swift, Objective-C, Python) |
+| `probes/out/` | Raw probe output: text reports and per-slot CSV logs. Images and videos are left out |
+| `skills/` | Briefing files for the implementing models: exact APIs, conventions, definitions of done |
+| `prompts/` | Every task prompt that was sent to a model |
+| `reviews/` | What the models returned: independent plan, plan reviews, evidence reports, code reviews. Earlier plan versions are in `reviews/plan-versions/` |
+
+## Caveats on the numbers
+
+- "Presentation time" is `MTLDrawable.presentedTime` as reported by the system. It was never checked against a camera.
+- Several files refer to stills (`motion_1` … `motion_9`, scaler comparisons) and to test videos. Those are not published because they are frames of a commercial game. The written verdicts on them remain.
+- The read-only study of how the owner's existing OBS and audio setup uses the capture card (`reviews/phase1-evidence/coexistence.md`, `coexistenceRefutation.md`) is not published: it describes a private setup. Its conclusion is in `PLAN.md` (gate G3): whether OBS and a second app can capture from the card together was never tested. Other files still cite those two reports.
+- Device ids, the recording's file name, time zone and a few private tool names were replaced with placeholders.
+- Paths were shortened to `~`, `<scratchpad>` and `$TMPDIR` before publishing, and the raw model run logs (`reviews/*.log`) were left out. Line numbers quoted from those logs in `MODELS_LOG.md` refer to files that are not here.
+
+## How this was made
+
+Written in one working session by AI models under a human owner's direction. Claude Fable 5.2 led (plan, review, measurements, fixes). GPT 6.2 Astra wrote an independent plan and reviewed the plan four times; it answered "not OK to start" each time with a shorter list, and its check of version 5 never ran because of a usage limit. Claude Sonnet 5.5 extended the display probe twice. `MODELS_LOG.md` has the details, including what each model got wrong.
+
+## License
+
+MIT, see `LICENSE`.
+
+ succeeded in 0ms:
+# RESULTS
+
+Numbers only. Each row names the file that holds the raw output. Machine state for everything below unless a row says otherwise: MacBook Pro M3 Pro, macOS 27.2.1, **under load** (six ffmpeg jobs from another project, load average 4–18), **Low Power Mode on, on battery** (checked 13:32; power source during the morning run unknown), Elgato not plugged in, OBS not running.
+
+## Phase 1 (2026-11-19)
+
+### Acceptance
+| Test | Bar | Result | Status |
+|---|---|---|---|
+| Models: GPT 6.2 Sol and GPT 6.2 Astra reachable | both | `gpt-6.2-sol`, `gpt-6.2-astra` through `codex exec -m` | **pass** |
+| Interpolation speed re-run on an idle machine | p99 ≤ 12 ms at 1080p | not run: machine never idle today | **not done** |
+| Same test under load | – | p50 12.8–15.3, p99 14.3–21.1 (12 runs) | above the bar in every run |
+| PLAN.md + Astra review | – | see `reviews/` | see MODELS_LOG.md |
+| Skill files | – | 4 written, APIs type-checked against the SDK | **pass** |
+
+### Interpolation, `VTLowLatencyFrameInterpolation`, one midpoint (ms per call)
+| Size | Mode | p50 | p95 | p99 | max | File |
+|---|---|---|---|---|---|---|
+| 1920×1080 | back to back, 10 min of footage in 271 s wall, morning, power source and Low Power Mode unknown | 12.80 | 13.54 | 14.32 | 130.82 | `probes/out/run-10min-during-render.txt` |
+| 1920×1080 | paced 33.37 ms, pooled buffers, 60 s | 14.51 | 16.35 | 18.28 | 26.00 | `probes/out/interp_speed_res.txt` |
+| 1920×1080 | Swift completion handler, paced, 30 s | 14.38 | – | 15.07 | 15.75 | `probes/out/vt_interp_swift.txt` |
+| 1920×1080 | paced, second GPU process running | 17.88 | 21.01 | 41.82 | 61.65 | `probes/out/interp_speed_res.txt` |
+| 1920×1080 | paced 33.37 ms, pooled buffers, 120 s, **AC power, Low Power Mode off**, 10 ffmpeg jobs running (load average 4–5), 16:09 | 18.13 | 21.01 | 22.31 | 25.47 | `probes/out/interp_speed_ac_lpmoff_underload.txt` |
+| 1600×900 | paced | 12.24 | 13.48 | 15.91 | 35.55 | same |
+| 1600×896 | back to back, 8 s | 10.28 | 11.09 | 12.32 | 14.33 | same |
+| 1280×720 | paced | 4.84 | 5.25 | 8.04 | 16.75 | same |
+
+Session start at 1080p: 63–141 ms across probes; the first session at a size not used before took 2.4–5 s in these runs (observed, not a rule). First call in a process 32–34 ms. 1920×1072 is rejected (`interp_speed_res.txt`).
+
+### Limits (`probes/out/vt_limits.txt`)
+| Processor | Limit |
+|---|---|
+| Low-latency interpolation | 1920 px max side, 2,073,600 px, `420v` only. 1920×1072 rejected, 1920×1080 accepted. Its 2× upscale mode: 640 px max, unusable. |
+| Low-latency super resolution | input max 1280 px per side; 1080p input refused. Largest 16:9 result 1920×1080. |
+| Super resolution (normal) | 4× only |
+| MetalFX spatial scaler | every ratio tested worked (1×, 1.8×, 2.7×, 3.6×, 4×, downscale); 1080p → 3456×1944 works |
+
+### Scalers and render (GPU ms per frame, 3456×1944 output)
+| Path | p50 | p99 | File |
+|---|---|---|---|
+| Convert + bilinear | 0.63 | not recorded | `skills/metal-present/SKILL.md` §2.6 (no saved raw file) |
+| MetalFX spatial, GPU otherwise quiet | 3.44 | 4.50 | `probes/out/vt_limits.txt` (copied in from the console after a later run overwrote the file) |
+| MetalFX spatial, GPU shared | 3.46–3.70 | 8.01–9.02 | same |
+| Convert + MetalFX + HUD in the present probe | 4.60 | 9.15 | `probes/out/present_probe-60s-hud1-underload.txt` |
+| Convert + MetalFX, HUD off | 4.77 | 6.10 | `probes/out/present_probe-60s-hud0-underload.txt` |
+
+### Display path (`probes/present_probe`, small window 432×279 pt, scaled display mode)
+| Measure | Value | File |
+|---|---|---|
+| Callback to reported presentation time (not photons), 120 Hz link, present every 2nd callback | 41.56 ms p50, 41.63 p99 | `probes/out/present_probe-60s-hud0-underload.txt` |
+| Presented intervals within 16.67 ± 2 ms, 60 s runs, first 2 s excluded | saved: 99.944 % with 2 glitches (both within 0.03 s, so that 15 s window fails), 99.471 % with 19 glitches. Reported without saved output: 99.72 % / 10 and 99.94 % / 2 | `probes/out/present_probe-60s-hud0-underload.txt`, `…hud1…` |
+| `present(atTime:)` with a display link | process aborts (`CAMetalDrawableInvalidOperation`) | observed, no saved file |
+| Full screen, Low Power Mode off, 59.94 Hz mode | **not measured** | – |
+
+Display modes available at 3456×2234: 120, 60, 59.94, 50, 48, 47.95 Hz. Current mode: 4112×2658 backing (scaled), 120 Hz. Saved: `probes/out/display_modes.txt`.
+
+### Cadence in the OBS recording (160×90 grey, webcam masked; `probes/out/cadence/*.csv`)
+| Window | Frames in 2-frame runs | Breaks |
+|---|---|---|
+| night drive, 2904 s | 99.05 % (first 49 s: 100 %) | pause menu |
+| on foot, 2280 s | 87.6 % (first 50 s: 99.46 %) | OBS stutter |
+| day drive, 6480 s | 96.99 % | 27 "3 then 1" slips in 60 s, origin unknown |
+| day drive, 3792 s | 19.4 % (first 9 s: 100 %) | OBS stall |
+
+Duplicate difference p50 0.014–0.026, new-frame difference p50 3.0–7.6 (0–255 scale). The recording is lossy and cannot carry the 99.9 % classification test; that needs a live uncompressed trace. Reference detector against the offline two-pass check: 99.89 %, 100.00 %, 93.10 % on three windows. Luma sampler cost (every 32nd row × 4th pixel): p50 38.8–40.8 µs, p99 111.4–127.2 µs on the three saved traces (`probes/out/cadence/luma_mad_*.csv`); a wider range of 36–58 / 100–217 µs was reported from runs that were not saved. The window names give start times in seconds; each window is 60 s. These percentages use the 160×90 grey metric; the sampler traces use a different grid and mask.
+
+### Motion quality (`probes/out/motion_1..9/`, stills)
+Nine hand-picked timestamps, warm pairs only: 3 clean, 5 minor artifacts, 1 obvious (near-camera foliage). All are real midpoints, none is a blend. Green fringe on the top edge in 7 of 9 (up to about 10 px) and 1–2 px at the bottom. The earlier sample in `probes/out/a_prev.jpg` etc. is a static pause menu and shows nothing.
+
+### Not measured in phase 1
+Anything on the Elgato. Capture latency. OBS coexistence. Idle timings. Full-screen display latency.
+
+## Phase 1b (2026-11-19, afternoon)
+
+### Pacer rule (PLAN.md 5.2), simulation: `python3 probes/pacer_sim.py`
+10 simulated minutes, every starting phase, no jitter / ± 1 ms alternating / ± 1 ms random.
+| Grid | Corrections | Positions dropped | Slot before its target | Shared slot |
+|---|---|---|---|---|
+| 120.000 Hz | ≤ 73 (arithmetic: 72) | 0 | never | never |
+| 59.94 Hz at −50, 0, +50 ppm | ≤ 3 | ≤ 2 | never | never |
+
+The Swift port in `probes/present_probe --pacer-selftest` gives identical slot sequences (same hash) on six cases.
+
+### G1 probe, preliminary only (small window, scaled 120 Hz mode, on battery, Low Power Mode on, load average 7–8). **Not a gate result.**
+`probes/present_probe --seconds 20 --link-hz 120 --source counter --display-mode keep --window small …`; rows saved in `probes/out/g1_small_window_underload.csv`.
+| Measure | Value |
+|---|---|
+| Reported presentation − callback entry | p50 49.91 ms, p99 49.97 ms |
+| Content intervals at 16.683 ± 2 ms (first 2 s excluded) | 1073 of 1076 = 99.72 % |
+| Out-of-band intervals | 3 in 20 s (8.33, 25.00, 33.33 ms); worst rolling 15 s window: 3 |
+| Shown frames presented on their target slot / one slot (8.33 ms) late | 505 / 689 |
+| Pacer | 7 corrections (most at startup), 3 positions dropped |
+
+Reading: in these conditions the display takes a new image only on every second 120 Hz slot. A frame reserved on the other slot appears 8.33 ms late, and each drift correction (one per 8.34 s) changes which case applies. Whether this holds in full screen with Low Power Mode off is exactly what gate G1 measures.
+
+### Later on 2026-11-19 (16:00–16:25)
+
+- **Interpolation on AC power with Low Power Mode off, still under load** (row added to the table above): p50 18.13 ms, p99 22.31 ms, 3,596 frames, 0 failures. That is slower than the battery / Low Power Mode run earlier the same day (p50 14.51, p99 18.28). So power state is not what limits it here: the other jobs are. At N = 4 the midpoint has 16.65 ms (D − H); at this speed the median midpoint misses it. **The idle number (gate G4) is still unmeasured**: the ffmpeg jobs have not finished.
+- **Gate G1 not run.** The first full-screen attempt (16:05) is invalid: the screen was locked and the display asleep, so the display link stopped after 6 callbacks and the mode switch returned error 1014 (`probes/out/g1/invalid_screen_locked_smoke.csv`). The probe now refuses to run in that state. Full screen and both native modes remain unmeasured.
+- **Pacer simulation extended** for PLAN.md version 4 (`python3 probes/pacer_sim.py`, passes): framegen slots = real-only slots + N in every case; 5 % of real frames 5–40 ms late; 2 % of positions missing; ± 2.5 ms random jitter; all-real stream; epoch reset with owned slots. No early slot and no shared slot in any case.
+
+## Gate G1, first full-screen runs (2026-11-19, 16:17–16:27). **Not passed.**
+
+Conditions: built-in display, full screen, `CAMetalDisplayLink` backend, mains power, Low Power Mode off, **10 ffmpeg jobs from another project still running** (load average 1.3–4.9), so the gate's "other jobs finished" condition is not met. Probe: `probes/present_probe --source counter --window full`. Raw files: `probes/out/g1/`.
+
+### Short runs, 15 s each
+| Display mode | `preferredFrameLatency` | Callback → glass p50 / p99 | Content intervals in 16.683 ± 2 ms | Glitches in 15 s | File |
+|---|---|---|---|---|---|
+| 3456×2234, 120 Hz | 2 | 41.57 / 41.62 ms | 768 / 771 = 99.61 % | 3 | `smoke_full_120.csv` |
+| 3456×2234, 120 Hz | 1 | 41.55 / 41.60 ms | 769 / 772 = 99.61 % | 3 | `smoke_native120_lat1.csv` |
+| 3456×2234, 59.94 Hz | 2 | 49.90 ms p50 | 772 / 772 = 100 % | 0 | `smoke_native5994_lat2.csv` |
+| 3456×2234, 59.94 Hz | 1 | 49.85 ms p50 | 776 / 776 = 100 % | 0 | `smoke_native5994_lat1.csv` |
+
+- The app-scoped display-mode switch works: requested mode read back in every run, and the previous mode (4112×2658 scaled, 120 Hz) returned on exit.
+- `preferredFrameLatency` 1 is accepted (read back 1.0) and changes nothing. `targetPresentationTimestamp − targetTimestamp` is 33.33 ms at 120 Hz and 33.37 ms at 59.94 Hz: the display link hands out drawables two 60 Hz frames ahead of the glass in both modes.
+- In full screen, frames land on their target slot (presented − target: p50 −0.016 ms at 120 Hz). The "every second slot" effect seen in the small window (Phase 1b above) does not occur in full screen.
+- 120 Hz: of the 3 out-of-band intervals in the traced run, one is the expected drift correction (25 ms) and two come from one frame presented 8.32 ms late. A drift correction every 8.34 s is 2 in some 15 s windows, so **fixed 120 Hz cannot meet "≤ 1 glitch per 15 s" by arithmetic**, whatever the load.
+- The p99 latency printed by the probe for the 59.94 Hz short runs (66.6 ms) includes start-up frames; steady state is 49.9 ms. The report is being changed to exclude the first 2 s.
+
+### 5-minute run, 59.94 Hz (`g1_native5994_300s.txt`, `.csv`)
+| Measure | Result | Bar | |
+|---|---|---|---|
+| Callback → glass, first 2 s excluded | p50 49.85 ms, p99 66.60 ms, max 66.67 ms (n = 17,731) | p99 ≤ 20 ms | **fail** |
+| Content intervals in 16.683 ± 2 ms | 17,707 / 17,731 = 99.865 % | ≥ 99.5 % | pass |
+| Out-of-band intervals in the worst rolling 15 s | 13 | ≤ 1 | **fail** |
+| Frames presented one slot (16.68 ms) after their target | 2,040 = 11.5 % | – | – |
+| Callbacks missing | 5 gaps, the longest 1.42 s (at 173 s) | – | – |
+| GPU time per frame | p50 4.55 ms, p99 14.04 ms, max 38.92 ms | – | – |
+
+What the per-slot log shows:
+- 10–30 s into the run: 214 frames took more than 12 ms of GPU time (normal 4.5 ms); the 13 doubled intervals at 19–23 s fall in that stretch. Cause not identified (other GPU work on the machine).
+- 81.9–113.9 s: every frame was presented exactly one slot late for 32 s, then it went back. Intervals stayed even, latency was 66.6 ms.
+- 135.8 s, 169–173 s: doubled intervals and a 1.42 s gap with no callbacks.
+- **This run was disturbed and cannot be read as the display path's clean behaviour.** The user was at the Mac during it, and the lead ran shell commands during it: a status check at about 87 s, `system_profiler SPDisplaysDataType` at about 136 s (a display query, next to the 135.8 s glitches), and a file search at about 170 s. A repeat with nothing else touched is needed before the pacing numbers mean anything. The latency result (49.9 ms at best) does not depend on that.
+
+### Reading
+- The display-link backend misses the 20 ms latency bar by 22–30 ms in both modes, with no setting found that changes it. A different present method (vsync-clocked plain layer, late drawable) is being added to the probe to measure whether it is shorter (`prompts/09-sonnet-vsync-backend-probe.md`).
+- 59.94 Hz is the only fixed mode that can meet the glitch bar. 120 Hz is out for pacing.
+- All of this is the built-in display. The user confirmed on 2026-11-19 (after first mentioning an external display at home) that **play is on the built-in screen**, so these are the right measurements. An external display is out of scope unless asked for; it would need its own G1.
+
+## Gate G1, second present method (2026-11-19, 16:46–16:58). **Not passed; best path found so far.**
+
+`--mode vsync`: no `CAMetalDisplayLink`. A `CADisplayLink` from `NSScreen` gives the vsync clock; each tick waits `--render-delay-ms`, takes a drawable with `nextDrawable()`, renders, presents with plain `present()`. Same conditions as above (built-in display, full screen, mains, Low Power Mode off, 10 ffmpeg jobs running). 15 s per run, one run each unless noted. Latency = pick time → reported presentation, first 2 s excluded. Raw: `probes/out/g1/matrix_1646.txt`, `matrix_1651.txt`, `matrix_1655.txt`, `m_*.csv`.
+
+### First set (`matrix_1646.txt`)
+| Display | Method | Render delay | Latency p50 / p99 | Glass after slot time | In band | Glitches / 15 s |
+|---|---|---|---|---|---|---|
+| 59.94 Hz | vsync, plain | 0 ms | 48.18 / 48.91 ms | 33.35 ms | 100 % | 0 |
+| 59.94 Hz | vsync, plain | 4 ms | 28.31 / 44.12 ms | 16.66 ms (p99 33.36) | 99.74 % | 2 |
+| 59.94 Hz | vsync, plain | **8 ms** | **24.18 / 25.21 ms** | 16.66 ms | **100 %** | **0** |
+| 59.94 Hz | vsync, plain | 12 ms | 34.57 / 36.49 ms | 33.35 ms | 100 % | 0 |
+| 59.94 Hz | vsync, `present(atTime:)` | 0 ms | 33.28 / 33.33 ms | 16.66 ms | 100 % | 0 |
+| 59.94 Hz | display link, colour space none | – | 49.87 / 49.97 ms | 0 | 100 % | 0 |
+| 59.94 Hz | display link, colour space P3 | – | 49.88 / 49.97 ms | 0 | 100 % | 0 |
+| 120 Hz | vsync, plain | 0 ms | 24.93 / 24.96 ms | 16.65 ms | 99.87 % | 1 |
+| 120 Hz | vsync, plain | 3 ms | 21.18 / 30.05 ms | 16.66 ms (p99 25.00) | 57.4 % | 330 |
+| 120 Hz | vsync, plain | 6 ms | 25.77 / 27.20 ms | 24.98 ms | 99.87 % | 1 |
+
+### Second set (`matrix_1651.txt`): the same method landed one refresh later
+Every 59.94 Hz run in this set reached the glass 33.35 ms after its slot time, not 16.66: render delay 8 ms with colour space none (39.4 ms p50) and P3 (39.0), delay 10 ms (36.7), delay 6 ms (41.6), delay 8 ms with HUD off (39.5), delay 12 ms without MetalFX (35.1). In all of them `nextDrawable()` blocked for 3–10 ms (0.08 ms in the good run of the first set). With 3 drawables instead of 2 it was 50.03 ms after the slot (latency 55.7 ms).
+
+Reading: frames wait in a queue between `present()` and the glass, one per drawable beyond the first. If one frame is queued at start-up, or one frame finishes late, every later frame is one refresh later and it stays that way, because frames are produced and shown at the same rate. More drawables means a longer queue. Colour space and HUD make no visible difference; neither removes the remaining 16.7 ms.
+
+### Third set (`matrix_1655.txt`): `--drain-ms 2` (give back one drawable when `nextDrawable()` blocks more than 2 ms, at most once a second)
+| Display | Render delay | Latency p50 / p99 | In band | Glitches / 15 s | Drains | GPU time p99 / max |
+|---|---|---|---|---|---|---|
+| 59.94 Hz | 0 ms | 33.28 / 48.86 ms | 96.97 % | 23 | 6 | 10.13 / 22.11 ms |
+| 59.94 Hz | 4 ms | 28.76 / 44.26 ms | 99.58 % | 3 | 6 | 8.70 / 28.71 ms |
+| 59.94 Hz | 6 ms | 26.53 / 43.79 ms | 99.35 % | 5 | 7 | 8.41 / 25.17 ms |
+| 59.94 Hz | 8 ms (run a) | 24.50 / 41.69 ms | 99.31 % | 5 | 7 | 7.68 / 24.41 ms |
+| 59.94 Hz | 8 ms (run b) | 24.68 / 40.30 ms | 99.48 % | 4 | 5 | 9.41 / 31.49 ms |
+| 59.94 Hz | 10 ms | 36.87 / 54.44 ms | 98.83 % | 9 | 11 | 8.66 / 18.56 ms |
+| 59.94 Hz | 12 ms, no MetalFX | 20.28 / 35.98 ms | 99.48 % | 4 | 6 | 4.74 / 10.31 ms |
+| 120 Hz | 0 ms | 24.93 / 33.27 ms | 96.90 % | 24 | 3 | 9.38 / 20.39 ms |
+
+Reading:
+- The drain brings the median back to 24.5 ms at 8 ms delay in both repeats, so the stuck-queue state is curable. It costs one dropped frame per drain.
+- During this set GPU time per frame had spikes (p99 8–10 ms, max 18–31 ms) that the first set did not have (p99 under 5 ms). Each spike makes a frame late, which queues it, which needs a drain: 5–7 drains in 15 s, so 4–5 glitches and a p99 of 40 ms. **The method is only as steady as the GPU is free.** Other GPU work was running (10 ffmpeg jobs); in real use OBS will be that other GPU work.
+
+### Where G1 stands
+| | Display link | Vsync clock, plain present, 8 ms delay, 59.94 Hz |
+|---|---|---|
+| Latency p50 | 49.9 ms | 24.2–24.7 ms (3 runs) |
+| Latency p99 | 50.0 ms (66.6 in the disturbed 5 min run) | 25.2 ms in the one run without GPU spikes; 40–42 ms in two runs with spikes |
+| Bar: p99 ≤ 20 ms | fail | fail |
+| Pacing | 100 % in 15 s runs | 100 % without spikes; 4–5 glitches per 15 s with spikes |
+
+- Lowest possible with this method (E): one refresh (16.68 ms) plus GPU time (4.5 ms p50) plus a safety margin: about 23–25 ms. The 20 ms bar is not reachable at 59.94 Hz unless the remaining compositor refresh is removed, and no setting tried removes it.
+- 120 Hz gives the same 24.9 ms (two 8.33 ms refreshes instead of one 16.68 ms) and worse pacing. No reason to use it.
+- No 5-minute run of the new method yet, and no clean one of any method: the ffmpeg jobs are still running.
+- Consequence for the total (E): frame generation 33.4 ms + display 24–25 ms = about 58 ms before the capture card's own delay is counted. **The 60 ms total target cannot be met unless the card delivers frames in about 2 ms, which is not plausible.** The card's delay is still unmeasured.
+
+## Final state (2026-11-19)
+
+The project was stopped by its owner after the G1 results above. Nothing after this point was measured. Not done: capture-card tests (G2, G3, G5), an idle interpolation run (G4), a clean 5-minute display run, any app code, and the reviewing model's check of plan version 5.
+
+
+exec
+/bin/zsh -lc 'cat research/probes/pacer_sim.py' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "cat '/Users/parthsingh/Documents/Omi/AI-Brain-Vault/06 - AI Setup/Engineering-Brain/ROUTING-CONSTITUTION.md'" in /Users/parthsingh/Developer/ps5-framegen
+hook: PostToolUse
+hook: PostToolUse
+ succeeded in 0ms:
+#!/usr/bin/env python3
+"""Check of PLAN.md section 5.2 (position timeline, baseline + N, late-only band). Run: python3 probes/pacer_sim.py
+Simulates 10 minutes of positions H apart on a slot grid and asserts: no slot before g, no two positions
+in one slot, and the number of corrections expected from arithmetic."""
+import math, random
+H = 1001 / 60            # ms, one position
+EPS = 1.5
+
+def run(S, step, phase, jitter, seed=1, minutes=10, N=0, late=0.0, all_real=False, miss=0.0, reset_at=None, N2=None, jump=0.0):
+    """Positions alternate real (even i) and midpoint (odd i), as in locked22 (all_real: native60).
+    The baseline slot k is computed without N in both modes; the reserved slot is k + N.
+    late: chance that a real frame arrives 5-40 ms late: its baseline is floored at the next pickable slot. Midpoints are never floored.
+    miss: chance that a position does not exist (frame lost before the copy).
+    reset_at: position index of an epoch reset. The band is forgotten, the last real baseline is kept, uncommitted midpoints are cancelled.
+    N2: N after the reset (a change of N is an epoch change). jump: ms added to every later timestamp (a timestamp jump)."""
+    rnd = random.Random(seed); xr = random.Random(seed + 1000)   # xr: separate stream, so the default sequences do not change
+    n = int(minutes * 60000 / H)
+    last = last_real = floor_b = None; early = dropped = pushed = corrections = 0; slots = []; isreal = []; skip_next_mid = False
+    for i in range(n):
+        if i == reset_at:
+            while isreal and not isreal[-1]: slots.pop(); isreal.pop()      # midpoints after the last real frame: cancelled
+            if N2 is not None and last_real is not None: floor_b = last_real + 1 + max(0, N - N2)
+            elif last_real is not None: floor_b = last_real + 1
+            if N2 is not None: N = N2
+            last = None; skip_next_mid = False; phase += jump
+        real = all_real or i % 2 == 0
+        if last is None and not real: continue     # an epoch starts on a real frame
+        if not real and skip_next_mid:             # catchUpSkip: removes one position after a pushed real frame
+            skip_next_mid = False; dropped += 1; continue
+        j = (jitter if i % 2 else -jitter) if seed == 0 else rnd.uniform(-jitter, jitter)
+        g = phase + i * H + j                      # baseline earliest glass time: base folded into phase, N not involved
+        if miss and xr.random() < miss: continue
+        floor = math.ceil((g + xr.uniform(5, 40)) / S) if real and late and xr.random() < late else None   # nextPickable
+        if last is None:
+            k = math.ceil(g / S)
+            if floor_b is not None: k = max(k, floor_b)
+        else:
+            k = last + step
+            if not (g <= k * S < g + S + 2 * EPS):
+                k = math.ceil(g / S); corrections += 1
+        if floor is not None: k = max(k, floor)
+        if last is not None and k <= last:         # a reservation never moves
+            if not real:
+                dropped += 1; continue             # collision: midpoint position dropped, previous real held
+            k = last + 1; pushed += 1; skip_next_mid = True
+        if k * S < g - 1e-9: early += 1
+        slots.append(k + N); isreal.append(real); last = k
+        if real: last_real = k
+    return early, dropped, pushed, corrections, slots
+
+def demo():
+    S120 = 1000 / 120
+    worst = 0
+    for p in range(0, 100):                        # every starting phase, 1 % of a slot apart
+        for jitter, seed in ((0, 1), (1.0, 0), (1.0, 7)):
+            early, dropped, pushed, corr, slots = run(S120, 2, p / 100 * S120, jitter, seed)
+            assert early == 0, ("early", p, jitter)
+            assert dropped == 0 and pushed == 0, ("drop on a faster grid", p, jitter)
+            assert len(set(slots)) == len(slots)
+            # E: 600 s / 8.342 s = 71.9 corrections
+            assert 70 <= corr <= 74, ("120 Hz corrections", p, jitter, corr)
+            worst = max(worst, corr)
+    wm = wd = 0
+    for ppm in (-50, 0, 50):
+        Sm = H * (1 + ppm * 1e-6)                  # panel 59.94 Hz, off by ppm
+        for p in range(0, 100, 5):
+            for jitter, seed in ((0, 1), (1.0, 0), (1.0, 7)):
+                early, dropped, pushed, corr, slots = run(Sm, 1, p / 100 * Sm, jitter, seed)
+                assert early == 0, ("early matched", ppm, p, jitter)
+                assert len(set(slots)) == len(slots)
+                # E: one correction per 334 s at 50 ppm -> at most 2 in 10 min, plus 1 at startup
+                assert corr <= 3 and dropped <= 2, ("matched corrections", ppm, p, jitter, corr, dropped)
+                wm = max(wm, corr); wd = max(wd, dropped)
+    # Version 4 cases: same baseline in both modes, late real frames, lost positions, jitter wider than 2 eps, all-real stream, epoch reset.
+    inc = lambda sl: all(b > a for a, b in zip(sl, sl[1:]))
+    for S, step in ((S120, 2), (H, 1)):
+        for p in (0.0, 0.3, 0.8):
+            for kw in ({}, {"late": 0.05}, {"miss": 0.02}, {"late": 0.05, "miss": 0.02}, {"all_real": True, "late": 0.05}):
+                for jitter in (1.0, 2.5):          # 2.5 ms random = 5 ms peak to peak, wider than 2 eps
+                    e0, _, _, _, s0 = run(S, step, p * S, jitter, 7, **kw)
+                    e4, _, _, _, s4 = run(S, step, p * S, jitter, 7, N=4, **kw)
+                    assert e0 == 0 and e4 == 0 and inc(s0), ("early or shared", S, p, kw, jitter)
+                    assert s4 == [k + 4 for k in s0], ("framegen is not real-only + N", S, p, kw)
+            # Epoch reset in mid-run, with and without a timestamp jump backwards (the kept real baseline then binds):
+            # still no early slot, no shared slot, framegen = real-only + N, and the timeline returns to the undisturbed one.
+            _, _, _, _, sn = run(S, step, p * S, 1.0, 7)
+            for jump in (0.0, -50.0, 80.0):
+                e0, _, _, _, s0 = run(S, step, p * S, 1.0, 7, reset_at=1000, jump=jump)
+                e4, _, _, _, s4 = run(S, step, p * S, 1.0, 7, N=4, reset_at=1000, jump=jump)
+                assert e0 == 0 and e4 == 0 and inc(s0) and s4 == [k + 4 for k in s0], ("reset", S, p, jump)
+                if jump == 0.0: assert abs(s0[-1] - sn[-1]) <= 1, ("reset does not come back", S, p, s0[-1], sn[-1])
+            # A change of N at the reset: the surviving real frame sits at its old N, nothing may land at or before it.
+            for Na, Nb in ((4, 0), (0, 4), (5, 4), (2, 3)):
+                for jump in (0.0, -50.0):
+                    e, _, _, _, sc = run(S, step, p * S, 1.0, 7, N=Na, reset_at=1000, N2=Nb, jump=jump)
+                    assert e == 0 and inc(sc), ("N change", S, p, Na, Nb, jump)
+    print("pacer_sim ok. 120 Hz: corrections per 10 min <=", worst, ", none dropped. 59.94 Hz +-50 ppm: corrections <=", wm, ", positions dropped <=", wd, ". No early slot, no shared slot, all phases.")
+
+if __name__ == "__main__":
+    demo()
+
+ succeeded in 0ms:
+# Routing Constitution
+
+## Purpose
+
+Choose the **cheapest reliable capability for the current step**, then verify the outcome. Cost never overrides correctness, safety, maintainability, or a demonstrated quality requirement.
+
+This is a decision policy, not a fixed roster. Do not hardcode a permanent model-to-role mapping, force a local model through a task it cannot do, or run a council merely to appear agentic.
+
+## The routing loop
+
+For a meaningful request:
+
+1. **Classify** the work: research, specification, planning, implementation, debugging, review, design, browser/web, security, deployment, data, or memory. A request may have more than one class.
+2. **Retrieve context** in order: TencentDB if healthy → gbrain → canonical Obsidian notes. Canonical written documentation beats synthesized and episodic memory when they disagree. For a meaningful plan or decision boundary, the active primary model may ask the MiniCPM Local Experience / Retrieval / Context Worker Pool to package only the relevant retrieved evidence; MiniCPM is advisory, not the router or final decision maker.
+3. **Choose the tool first.** Prefer a deterministic or specialist tool over language-model reasoning.
+4. **Assess risk and reversibility.** Consider ambiguity, novelty, blast radius, security impact, and available verification.
+5. **Choose model and effort independently.** Select the lowest-cost fit with enough headroom for the actual step.
+6. **Execute minimally.** Re-route at the next meaningful stage rather than locking the whole task to one model or harness.
+7. **Verify with evidence.** Tests, type checks, builds, browser assertions, security checks, or acceptance criteria are stronger than a model's confidence.
+8. **Diagnose before retrying.** On failure, distinguish missing context, wrong tool, insufficient effort, model capability, ambiguous requirements, and implementation defects. Change the failed variable; do not repeat the same strategy blindly.
+
+## Effort levels
+
+| Level | Use for | Required response |
+|---|---|---|
+| E0 — tool only | Queries, conversions, inspection, test execution | Deterministic result; no speculative synthesis. |
+| E1 — light | Small edits, formatting, bounded lookup | Focused verification. |
+| E2 — standard | Normal feature work and ordinary debugging | Tests or equivalent task-specific proof. |
+| E3 — deep | Architecture, hard debugging, large refactors, security-sensitive changes | Plan, graph/impact context, and a deliberate review pass. |
+| E4 — critical | Irreversible, high-consequence, novel, or security-critical work | Strongest relevant verification and independent review when it adds real value. |
+
+## Multi-model policy
+
+Use one model by default. Add a second independent perspective only when it materially improves correctness, coverage, or wall-clock time: difficult architecture, high-impact security, hard debugging, a broad parallelizable change, or an independent review of a consequential diff.
+
+When a review seat exists, it must be independent of the implementation seat. Prefer a different model family only when it is actually available and useful. The reviewer is not a ritual: act on concrete findings, then re-verify.
+
+## Safety and change control
+
+- Inspect live configuration before changing it. Back up each file before modifying it.
+- Never silently install a tool, package, runtime, or external skill. New skills/plugins require source and permission review, including SkillSpector when available.
+- Do not expose credentials, log secret-bearing configuration, or create new paid API spend without explicit authorization.
+- Do not run dynamic security testing against any target without clear ownership or authorization.
+- Do not start a new daemon or framework when existing `ai-route`, `delegate`, OmniRoute, 9router, local runtimes, or harness-native mechanisms already cover the requirement.
+
+## Durable writeback
+
+For a durable decision, build, investigation, or incident, write a concise session note under the vault's allowed paths. Record the decision, evidence, implementation, verification, open thread, and reusable prompt. Do not create a competing task store or rewrite canonical vault truth from agent memory alone.
+
+## Tool ownership
+
+- **Requirements:** Spec Kit.
+- **Task state/dependencies:** Task Master.
+- **Engineering methodology and verification discipline:** Superpowers.
+- **Simplicity/YAGNI:** Ponytail.
+- **Repository comprehension:** Understand Anything when available.
+- **Dependency graph and impact:** GitNexus.
+- **Precise source navigation/editing:** Serena.
+- **Architecture graph:** Graphify.
+- **Structural diff review:** code-review-graph.
+- **Design specialist selection:** the existing unified design orchestrator.
+- **Browser QA:** Playwright, with gstack QA when that workflow is already in use.
+- **Memory:** TencentDB → gbrain → Obsidian.
+
+See [[TOOL-ROUTING]] and [[MODEL-ROUTING]] for the operational detail.
+
+hook: PostToolUse
+exec
+/bin/zsh -lc 'cat ~/.agents/CAPABILITIES/INDEX.md' in /Users/parthsingh/Developer/ps5-framegen
+hook: PostToolUse
+ succeeded in 0ms:
+# Capability Index: read this BEFORE planning
+
+> **Consolidated 2026-11-11.** Hub skills were folded into 10 category routers. `skill:ROUTER→NAME` means: load the `ROUTER` skill, then read `~/.agents/skills/ROUTER/references/NAME/SKILL.md`. Archived skills live in `~/.agents/skills/_archive/` (restore = move back + `skills-sync`). Map: `~/.agents/skills/_consolidation-map.json`.
+> Also 2026-11-11: claude-mem fully removed (plugin, cache, CLI, ~/.claude-mem). explanatory-output-style disabled. Installed: Rectangle, Maccy (casks), trufflehog 3.99.8 (`trufflehog git file://. --results=verified` checks which leaked keys are live). earshot cloned from the original `Leonxlnx/earshot` (not the `dftcodedev` fork) at `~/Developer/earshot`, installed (`earshot` CLI 0.4.1 + `mcp:earshot` in Claude, user scope). tdd-guard 1.7.0 CLI installed (pinned). Enable per project with `cd <project> && tdd-guard-enable` (writes hooks to .claude/settings.local.json using the pinned binary; the official plugin runs `npx tdd-guard@latest`, so it is NOT used). Then set up the test reporter for that framework. Guard is ON by default once hooked and costs an extra Sonnet call per edit; `tdd-guard off` in a prompt disables it. TimesFM 3.0.2 (zero-shot time-series forecasting, torch 2.15, Apple MPS on): `~/ai-tools/timesfm/.venv/bin/python` (classes `TimesFM3Forecaster`, `TimesFM_2p5_200M_torch`; weights download from Hugging Face on first use).
+> Model/effort policy (Anthropic guidance + Parth's rules): `CAPABILITIES/model-effort-policy.md` is the single source. Enforced by effort-optimizer (judge prompt), model-router (subagent tiers) and the Laya server rules. Check Laya against it: `python3 ~/Developer/ai-tools/laya-decision-engine/policy/check.py [heldout.jsonl]` (use `"stateless":true` in /route requests for repeatable results). Laya server runs under launchd (`com.parth.route-brain`) behind the wake-proxy on :8789; restart by killing the pid from `curl :8789/`. Retraining Laya needs the SSD training data (not mounted); CDA is blocked on its missing question schema.
+> 2026-11-11 decisions: kept Deep-Live-Cam, Agent Reach, API Anything, site-replica pack (use only on your own accounts and content; Agent Reach and API Anything carry platform-terms/ban risk). Semantic cache: OmniRoute (MIT) already has one (`semanticCacheEnabled=true`, TTL 30 min, 100 entries) but it is exact-match at temperature 0, so it shows 0 hits / 61 misses; nothing built. Ownership (no overlaps): effort = `effort-optimizer@local-mods` (merged: pack's switcher + Haiku judge + route-brain risk floor/frustration bump + free skip for acks); subagent model = `model-router@token-saving-mods`; other models = route-brain `worker` tool only; cache = `cache-clock` (cache-tax removed); big reads = `input-router`; screenshots = `efficient-browser-use`; long chats = `handoff` mod (auto) + `agent-handoff` skill (manual multi-model checkpoint); web = wigolo first, `research-router` compresses WebSearch results and runs /research-router briefs. Laya server (:8789) no longer auto-starts; only `deep route`/laya-router use it.
+
+For every AI agent on this Mac (Claude Code, Codex, Prime Agent, domni, Hermes, agy). Goal: know what exists, what to pick, what is broken, so the plan uses the best tool the first time.
+
+Folder: `~/.agents/CAPABILITIES/` (symlink to this directory). Machine-readable list of everything installed: `_inventory.json` (regenerate: `capabilities-inventory`).
+
+## How to use
+1. Classify the task, open the ONE matching file below (two at most). Do not load all of them.
+2. Use its "Pick the tool" table: first match wins. Typed names (skill:, mcp:, cli: prefixes) are exact.
+3. Check "Do not use / known broken" before relying on a tool.
+4. Policy, risk, model choice live in [[ROUTING-CONSTITUTION]], [[TOOL-ROUTING]], [[MODEL-ROUTING]]. Kind-of-tool rule (skill vs MCP vs plugin): [[SKILL-PLUGIN-MCP-MAP]].
+
+## Domain files
+| Task | File |
+|---|---|
+| Which harness / model gateway / launcher | [[HARNESSES]] |
+| Remember, recall, vault, project context | [[memory-and-recall]] |
+| Web search, fetch, library docs, read a GitHub repo | [[web-research-and-repos]], [[github-as-filesystem]] |
+| Drive or test a browser | [[browser-automation]] |
+| Understand / navigate / refactor code | [[code-intelligence]] |
+| Plan, implement, review, commit | [[coding-workflow-and-review]] |
+| Tests, QA, performance | [[testing-and-qa]] |
+| Security (own code, third-party skills, pentest) | [[security]] |
+| UI / UX / visual design | [[design-ui]] |
+| Video, motion graphics, films, animation | [[motion-video-and-film]] |
+| TTS, STT, voice clone, audio QA | [[voice-audio]] |
+| PDF/Office/Docs/Sheets/Slides, diagrams | [[documents-and-office]] |
+| Deploy, Vercel, Supabase, Docker, launchd | [[deploy-and-infra]] |
+| iOS, Android, Fire TV, Expo | [[mobile-and-devices]] |
+| Build with LLMs, pick models, local models, decision models | [[ai-engineering-and-models]], [[local-model-routing]] |
+| Improve agents over time (Google Harness2) | [[harness2-guide]] |
+| Reverse engineering | [[reverse-engineering]] |
+| Operate GUI apps / computer use | [[computer-use-agent]] |
+| Writing, social, research | [[writing-social-and-research]] |
+| Windows games on Mac | [[gaming]] |
+
+- Lookup of EVERYTHING (every skill, pack, plugin skill, MCP per harness, CLI, live models): [[ARSENAL]]. Grep it; do not load it whole.
+- Universal skill `capabilities` (in every harness) tells any agent to start here.
+
+## Rules that hold everywhere
+- Skills live once in `~/.agents/skills`; `skills-sync` mirrors them into every harness. Opt-in packs: `skills-sync --packs`, enable with `skills-sync --enable <pack>` (amazon-devices, mobile-expo, google-workspace-cli, instagram, site-replica, science).
+- Claude plugin skills (`plugin:skill`) and claude.ai connectors exist only in Claude Code. Other harnesses use the hub skill or MCP named in the same table.
+- One default per job. If two tools overlap, the file names the default and the exact case where the other wins.
+- The external SSD `/Volumes/Project Dev` is often unmounted: voice venvs, `oss-stack`, `ai-route`, `agent-design-kit` are dead until it is mounted.
+- Never print secrets. Dynamic security testing needs explicit authorization.
+- Weekly `ai-upgrade` keeps CLIs current, prunes caches, re-syncs skills and rewrites `_inventory.json`.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "rg --files --hidden -g '"'!research/reviews/**'"' -g '"'!research/prompts/**'"' -g '"'!**/.git/**'"' | rg '(main.swift|Verification.md|ps5audio|README.md|RESULTS.md)"'$'"'" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+base/codex-0.8/Sources/main.swift
+base/codex-0.8/Smooth60-4K-Live-Verification.md
+base/smooth60-upstream/Sources/main.swift
+base/smooth60-upstream/README.md
+research/RESULTS.md
+research/README.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/references/planning-and-task-breakdown/SKILL.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat research/README.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# ps5-framegen
+
+Research and test tools for one question: can a MacBook Pro show a 30 fps console game at 60 fps, live, by capturing it with a capture card and generating the in-between frames with Apple's own frame interpolator?
+
+**Status: stopped on 2026-11-19, before any app code was written.** The measurements showed that the added delay would land near 58 ms plus the capture card's own delay, against a target of 60 ms in total, and the owner chose to stop there. Everything learned up to that point is here so someone else can continue.
+
+What is in this repository is a plan, measurements, and single-file probes. There is no app.
+
+## Setup that was measured
+
+- PS5 Pro, game locked to 30 fps, sent as 60 Hz HDMI with every frame doubled
+- Elgato 4K S capture card (never opened by these tools: no live capture was run)
+- MacBook Pro, M3 Pro, built-in 3456×2234 display (120 Hz ProMotion), macOS 27.2.1
+- All timing runs were made with other heavy jobs running on the same machine (ffmpeg encodes), so they are pessimistic. No idle-machine number exists.
+
+## What was found
+
+| Question | Answer | Where |
+|---|---|---|
+| Can Apple's `VTLowLatencyFrameInterpolation` make the midpoint frames? | Yes, up to 1920×1080, `420v` only, one call in flight. 9 hand-picked stills: 3 clean, 5 minor artifacts, 1 obvious. Quality in motion was not judged. | `RESULTS.md`, `skills/vt-interpolation/SKILL.md` |
+| How fast is it at 1080p? | p50 12.8–18.1 ms, p99 14.3–22.3 ms across runs, all under load. The original bar (p99 ≤ 12 ms) was never met. 1600×900 is about 10–12 ms, 720p about 5 ms. | `RESULTS.md` |
+| Can VideoToolbox super resolution do the upscale? | No: it refuses 1080p input (1280 px per side at most). MetalFX spatial scaling 1080p → 3456×1944 costs about 3.4–4.7 ms of GPU time. | `probes/out/vt_limits.txt` |
+| Display path with `CAMetalDisplayLink`, full screen | 41.6 ms (120 Hz) and 49.9 ms (59.94 Hz) from callback to reported presentation. `preferredFrameLatency` 1 changes nothing. | `RESULTS.md`, gate G1 |
+| Display path with a vsync clock, `nextDrawable()` and plain `present()` | About 24.2–24.7 ms at 59.94 Hz when rendering starts 8 ms after the vsync tick. p99 25.2 ms in a run without GPU spikes, 40–42 ms in runs with them. | `RESULTS.md`, gate G1, second method |
+| Why that path flips between 24 and 40 ms | One frame gets queued ahead (at start-up, or after one late frame) and stays queued, because frames are produced and shown at the same rate. More drawables means a longer queue. Giving one drawable back when `nextDrawable()` blocks drains it. | `RESULTS.md`, `probes/present_probe.swift` (`--drain-ms`) |
+| 120 Hz or 59.94 Hz display mode? | 59.94 Hz. A fixed 120 Hz mode must hold one frame for 25 ms every 8.34 s, and its latency is no better. | `PLAN.md` 5.2, `RESULTS.md` |
+| What does frame generation itself add? | The real frames must be held back so the midpoint can be shown first: 33.4 ms (2 slots at 59.94 Hz). | `PLAN.md` 3 |
+| Total added delay | About 33 ms + 24 ms = 58 ms before the capture card's delay. The card was never measured. | `RESULTS.md` |
+
+## What was not done
+
+- No live capture. The capture card, its latency, its pixel formats and whether it can be shared with OBS are all untested.
+- No clean 5-minute run of either display method. The only 5-minute run was disturbed (see `RESULTS.md`).
+- No idle-machine interpolation timing.
+- No app: no capture stage, cadence detector, pacer, presenter or audio path in Swift. `PLAN.md` section 6 has the interfaces that were going to be written first.
+- The plan's last version (5) was **not** confirmed by the reviewing model; see below.
+- The `--drain-ms` option in the display probe was added last and reviewed by nobody.
+
+## How to continue
+
+1. Read `PLAN.md` (version 5). Section 4 lists the gates, section 5 the design, section 6 the frozen interfaces, section 7 the tasks with pass lines, section 12 the first live-session run sheet.
+2. Read `RESULTS.md` top to bottom: every number has its conditions and the file holding the raw output.
+3. Rebuild the probes you need. Each source file's first comment has its build command and usage. Example:
+   ```sh
+   xcrun swiftc -O -swift-version 5 -target arm64-apple-macos27.0 probes/present_probe.swift -o probes/present_probe
+   python3 probes/pacer_sim.py            # checks the slot rule in PLAN.md 5.2
+   probes/present_probe --pacer-selftest  # Swift port, same sequences
+   ```
+4. The probes that read a video expect your own recording of 30 fps gameplay inside a 60 fps file. No footage is included.
+5. Open decisions are in `PLAN.md` section 9. The first thing worth measuring is the capture card's own delay, because it decides whether the whole idea is acceptable.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `PLAN.md` | The plan, version 5, with a change table per version |
+| `RESULTS.md` | All measurements |
+| `MODELS_LOG.md` | Which model did which task, and what was accepted or rejected |
+| `OPTIONS.md`, `SESSION_PROMPT.md` | The original brief |
+| `probes/` | Single-file test programs (Swift, Objective-C, Python) |
+| `probes/out/` | Raw probe output: text reports and per-slot CSV logs. Images and videos are left out |
+| `skills/` | Briefing files for the implementing models: exact APIs, conventions, definitions of done |
+| `prompts/` | Every task prompt that was sent to a model |
+| `reviews/` | What the models returned: independent plan, plan reviews, evidence reports, code reviews. Earlier plan versions are in `reviews/plan-versions/` |
+
+## Caveats on the numbers
+
+- "Presentation time" is `MTLDrawable.presentedTime` as reported by the system. It was never checked against a camera.
+- Several files refer to stills (`motion_1` … `motion_9`, scaler comparisons) and to test videos. Those are not published because they are frames of a commercial game. The written verdicts on them remain.
+- The read-only study of how the owner's existing OBS and audio setup uses the capture card (`reviews/phase1-evidence/coexistence.md`, `coexistenceRefutation.md`) is not published: it describes a private setup. Its conclusion is in `PLAN.md` (gate G3): whether OBS and a second app can capture from the card together was never tested. Other files still cite those two reports.
+- Device ids, the recording's file name, time zone and a few private tool names were replaced with placeholders.
+- Paths were shortened to `~`, `<scratchpad>` and `$TMPDIR` before publishing, and the raw model run logs (`reviews/*.log`) were left out. Line numbers quoted from those logs in `MODELS_LOG.md` refer to files that are not here.
+
+## How this was made
+
+Written in one working session by AI models under a human owner's direction. Claude Fable 5.2 led (plan, review, measurements, fixes). GPT 6.2 Astra wrote an independent plan and reviewed the plan four times; it answered "not OK to start" each time with a shorter list, and its check of version 5 never ran because of a usage limit. Claude Sonnet 5.5 extended the display probe twice. `MODELS_LOG.md` has the details, including what each model got wrong.
+
+## License
+
+MIT, see `LICENSE`.
+
+ succeeded in 0ms:
+---
+name: planning-and-task-breakdown
+description: Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels too large to start, when you need to estimate scope, or when parallel work is possible.
+---
+
+# Planning and Task Breakdown
+
+## Overview
+
+Decompose work into small, verifiable tasks with explicit acceptance criteria. Good task breakdown is the difference between an agent that completes work reliably and one that produces a tangled mess. Every task should be small enough to implement, test, and verify in a single focused session.
+
+## When to Use
+
+- You have a spec and need to break it into implementable units
+- A task feels too large or vague to start
+- Work needs to be parallelized across multiple agents or sessions
+- You need to communicate scope to a human
+- The implementation order isn't obvious
+
+**When NOT to use:** Single-file changes with obvious scope, or when the spec already contains well-defined tasks.
+
+## The Planning Process
+
+### Step 1: Enter Plan Mode
+
+Before writing any code, operate in read-only mode:
+
+- Read the spec and relevant codebase sections
+- Identify existing patterns and conventions
+- Map dependencies between components
+- Note risks and unknowns
+
+**Do NOT write code during planning.** The output is a plan document saved to `tasks/plan.md` and a task list recorded in the task list target (see Output Files; default `tasks/todo.md`), not implementation.
+
+### Step 2: Identify the Dependency Graph
+
+Map what depends on what:
+
+```
+Database schema
+    │
+    ├── API models/types
+    │       │
+    │       ├── API endpoints
+    │       │       │
+    │       │       └── Frontend API client
+    │       │               │
+    │       │               └── UI components
+    │       │
+    │       └── Validation logic
+    │
+    └── Seed data / migrations
+```
+
+Implementation order follows the dependency graph bottom-up: build foundations first.
+
+### Step 3: Slice Vertically
+
+Instead of building all the database, then all the API, then all the UI — build one complete feature path at a time:
+
+**Bad (horizontal slicing):**
+```
+Task 1: Build entire database schema
+Task 2: Build all API endpoints
+Task 3: Build all UI components
+Task 4: Connect everything
+```
+
+**Good (vertical slicing):**
+```
+Task 1: User can create an account (schema + API + UI for registration)
+Task 2: User can log in (auth schema + API + UI for login)
+Task 3: User can create a task (task schema + API + UI for creation)
+Task 4: User can view task list (query + API + UI for list view)
+```
+
+Each vertical slice delivers working, testable functionality.
+
+### Step 4: Write Tasks
+
+Each task follows this structure, whether it lands in the markdown task list or as an item in an external tracker (see Output Files):
+
+```markdown
+## Task [N]: [Short descriptive title]
+
+**Description:** One paragraph explaining what this task accomplishes.
+
+**Acceptance criteria:**
+- [ ] [Specific, testable condition]
+- [ ] [Specific, testable condition]
+
+**Verification:**
+- [ ] Tests pass: [the repository's focused-test command]
+- [ ] Build succeeds: [the repository's build command]
+- [ ] Manual check: [description of what to verify]
+
+**Dependencies:** [Task numbers this depends on, or "None"]
+
+**Files likely touched:**
+- `src/path/to/file.ts`
+- `tests/path/to/test.ts`
+
+**Estimated scope:** [Small: 1-2 files | Medium: 3-5 files | Large: 5+ files]
+```
+
+### Step 5: Order and Checkpoint
+
+Arrange tasks so that:
+
+1. Dependencies are satisfied (build foundation first)
+2. Each task leaves the system in a working state
+3. Verification checkpoints occur after every 2-3 tasks
+4. High-risk tasks are early (fail fast)
+
+Add explicit checkpoints to the task list target:
+
+```markdown
+## Checkpoint: After Tasks 1-3
+- [ ] All tests pass
+- [ ] Application builds without errors
+- [ ] Core user flow works end-to-end
+- [ ] Review with human before proceeding
+```
+
+## Task Sizing Guidelines
+
+| Size | Files | Scope | Example |
+|------|-------|-------|---------|
+| **XS** | 1 | Single function or config change | Add a validation rule |
+| **S** | 1-2 | One component or endpoint | Add a new API endpoint |
+| **M** | 3-5 | One feature slice | User registration flow |
+| **L** | 5-8 | Multi-component feature | Search with filtering and pagination |
+| **XL** | 8+ | **Too large — break it down further** | — |
+
+If a task is L or larger, it should be broken into smaller tasks. An agent performs best on S and M tasks.
+
+**When to break a task down further:**
+- It would take more than one focused session (roughly 2+ hours of agent work)
+- You cannot describe the acceptance criteria in 3 or fewer bullet points
+- It touches two or more independent subsystems (e.g., auth and billing)
+- You find yourself writing "and" in the task title (a sign it is two tasks)
+
+## Output Files
+
+- **Plan document:** Save the implementation plan to `tasks/plan.md`. This is always a markdown file — design decisions, risks, and open questions don't map cleanly onto individual tracker issues.
+- **Task list:** Record each task in the **task list target** (defined below).
+
+Create the `tasks/` directory if it does not exist.
+
+**Never overwrite an incomplete plan.** Before writing `tasks/plan.md` or `tasks/todo.md`, check whether they already exist and still contain unchecked tasks:
+
+- Same work being replanned (the user asked to revise or extend this plan) → update the existing files in place.
+- Different work → **stop and ask.** The unchecked tasks may be mid-build in another session. Do not delete, overwrite, or rename the existing files on your own; present the conflict and let the user decide (finish the old plan first, explicitly discard it, or tell you where the new plan should go).
+
+The same rule applies to an external task list target: never bulk-close or delete another plan's open tracker items to make room for new ones.
+
+### Task List Target
+
+The task list target is where tasks and checkpoints are recorded. It is defined once, here; every other reference in this skill defers to it.
+
+- **Default: a checklist-style markdown file at `tasks/todo.md`.** This is the convention the `/build` command and other downstream tooling expect. Use it unless the project says otherwise.
+- **External tracker:** if the project's agent rules (`CLAUDE.md`, `AGENTS.md`, etc.) or the user designate an issue tracker (e.g. GitHub Issues, Jira, Linear, `bd`/beads), create one tracker item per task instead of writing `tasks/todo.md`. Map the Step 4 structure onto the tracker's fields: acceptance criteria and verification steps in the item body, dependencies via the tracker's linking mechanism (`bd dep add`, "blocked by", etc.). Record Step 5 checkpoints as tracker items too, or as a checklist in the plan document if the tracker has no natural equivalent.
+
+When using an external tracker, note it in `tasks/plan.md` (e.g. "Tasks tracked in Linear project FOO") so downstream steps and future sessions know where to look, and keep the plan document's Task List section as an ordered index of tracker item IDs or links rather than a duplicate checklist.
+
+## Plan Document Template
+
+```markdown
+# Implementation Plan: [Feature/Project Name]
+
+## Overview
+[One paragraph summary of what we're building]
+
+## Architecture Decisions
+- [Key decision 1 and rationale]
+- [Key decision 2 and rationale]
+
+## Task List
+
+### Phase 1: Foundation
+- [ ] Task 1: ...
+- [ ] Task 2: ...
+
+### Checkpoint: Foundation
+- [ ] Tests pass, builds clean
+
+### Phase 2: Core Features
+- [ ] Task 3: ...
+- [ ] Task 4: ...
+
+### Checkpoint: Core Features
+- [ ] End-to-end flow works
+
+### Phase 3: Polish
+- [ ] Task 5: ...
+- [ ] Task 6: ...
+
+### Checkpoint: Complete
+- [ ] All acceptance criteria met
+- [ ] Ready for review
+
+## Risks and Mitigations
+| Risk | Impact | Mitigation |
+|------|--------|------------|
+| [Risk] | [High/Med/Low] | [Strategy] |
+
+## Open Questions
+- [Question needing human input]
+```
+
+When tasks live in an external tracker, keep the Task List section above as an ordered index of tracker item IDs or links instead of a duplicate checklist.
+
+## Parallelization Opportunities
+
+When multiple agents or sessions are available:
+
+- **Safe to parallelize:** Independent feature slices, tests for already-implemented features, documentation
+- **Must be sequential:** Database migrations, shared state changes, dependency chains
+- **Needs coordination:** Features that share an API contract (define the contract first, then parallelize)
+
+## Common Rationalizations
+
+| Rationalization | Reality |
+|---|---|
+| "I'll figure it out as I go" | That's how you end up with a tangled mess and rework. 10 minutes of planning saves hours. |
+| "The tasks are obvious" | Write them down anyway. Explicit tasks surface hidden dependencies and forgotten edge cases. |
+| "Planning is overhead" | Planning is the task. Implementation without a plan is just typing. |
+| "I can hold it all in my head" | Context windows are finite. Written plans survive session boundaries and compaction. |
+| "The old `tasks/plan.md` is stale, I'll just replace it" | Unchecked tasks may be mid-build in another session. Overwriting them destroys work state that exists nowhere else. Stop and ask. |
+
+## Red Flags
+
+- Starting implementation without a written task list
+- Overwriting a `tasks/plan.md` or `tasks/todo.md` that still has unchecked tasks for different work, without asking
+- Writing `tasks/todo.md` when the project has designated an external tracker (or scattering tasks across both)
+- Tasks that say "implement the feature" without acceptance criteria
+- No verification steps in the plan
+- All tasks are XL-sized
+- No checkpoints between tasks
+- Dependency order isn't considered
+
+## Verification
+
+Before starting implementation, confirm:
+
+- [ ] Every task has acceptance criteria
+- [ ] Every task has a verification step
+- [ ] Task dependencies are identified and ordered correctly
+- [ ] Tasks are recorded in the task list target (default `tasks/todo.md`)
+- [ ] No pre-existing incomplete plan was overwritten without explicit user confirmation
+- [ ] No task touches more than ~5 files
+- [ ] Checkpoints exist between major phases
+- [ ] The human has reviewed and approved the plan
+
+## See Also
+
+Acceptance criteria are per-task and answer "did we build the right thing?". They sit on top of the project-wide Definition of Done, the standing bar every task clears before it counts as done. See `../../references/definition-of-done.md`.
+
+exec
+/bin/zsh -lc 'cat base/codex-0.8/Smooth60-4K-Live-Verification.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# Smooth60 0.8 verification
+
+## Live PS5 Pro and Elgato 4K S
+
+- Elgato Studio showed 2160p59 HDR on HDMI In and HDMI Out and 2160p60 SDR on the recording feed. Several seconds of motion in the direct capture contained roughly 30 distinct game frames per second inside the 60 Hz signal. The USB feed was 8-bit limited-range NV12.
+- During 20.28 seconds of movement, macOS counted 1,210 presented frames for the 720p interpolation path, averaging **59.66 displayed fps**. Smooth60 now calculates its Preview counter from the renderer's frame and drop counts. The Game rate tracks distinct capture frames and the Queued rate tracks submissions.
+- The original live recording averaged **46.13 fps** over 26.53 seconds. The faster preview prototype's live recording averaged **54.16 fps** over 22.42 seconds. Decoding both files showed new imagery on synthesized frames. The faster clip had 32 frame gaps above 25 ms, down from 222 in the earlier clip. These were different gameplay samples.
+- A 65 ms playback buffer gave the app time to receive the next source frame and generate the midpoint. That value excludes capture and screen delay. Controller-to-screen latency and long-session cadence with OBS remain unmeasured.
+
+## Release changes and tests
+
+- The release copies the source's original 4K luma and chroma bytes and generates each midpoint at 720p before scaling it to 3840×2160. The test checked every original pixel, verified that generated motion fell between the two originals, and verified the 30 and 29.97 fps timing and missed-deadline behavior.
+- The card tagged 4K frames at signal changes and omitted the tags on following frames. The app now carries the observed transfer, primaries and matrix forward to untagged frames of the same format. Those tags also reach the recorder. The Elgato 4K S sends tone-mapped SDR over USB on macOS and can pass through HDR10 over HDMI. [Elgato specifications](https://help.elgato.com/hc/en-us/articles/37196014096017-Elgato-Game-Capture-4K-S-Technical-Specifications)
+- The synthetic HEVC test file contained all 179 frames at 3840×2160 with 59.94 fps presentation spacing. The encoded color was limited-range SDR with the fixture's Elgato-style primaries and matrix.
+- An eight-second replay of the Elgato Studio gameplay recording passed through the release's duplicate filter, frame generator and HEVC recorder at source speed. The file contained all 479 submitted frames at 3840×2160, averaging **59.97 fps** with a 16.67 ms p95 frame interval. All 244 original frames passed a byte-for-byte comparison before encoding. All 235 generated frames differed from both neighboring originals in sampled luma. Long live recording sessions still need testing.
+- Elgato Studio sounded normal on this setup according to the user. The prior Smooth60 files also had continuous 48 kHz stereo AAC timestamps, which narrowed the complaint to live monitoring. The release uses a direct PCM audio engine keyed to the video buffer. Tests verified exact stereo sample values and continuous advancement of the Mac's audio render clock during muted playback. A fresh macOS Camera permission prompt held the updated app at startup. Speaker quality and in-game A/V sync still need live confirmation.
+- TwIL-8B drafted frame-generation and verification code. The release's FPS math uses cumulative deltas and was corrected during review and tested with normal, dropped, idle and reset cases.
+
+exec
+/bin/zsh -lc "rg -n '"'^#|nextPickable|midpoint deadline|D − H|delaySlots'"' research/PLAN.md" in /Users/parthsingh/Developer/ps5-framegen
+hook: PostToolUse
+hook: PostToolUse
+exec
+/bin/zsh -lc 'cat ~/.agents/CAPABILITIES/coding-workflow-and-review.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+1:# PLAN: GTA6 60 FPS (Mac)
+11:## 1. Where this stands
+18:## 2. Verdict on the starting design
+33:## 3. Latency: three separate budgets
+37:### 3.1 What frame generation adds: fixed by the schedule
+50:### 3.2 Midpoint readiness: the real risk
+52:The midpoint's slot is one frame (H) before B's. In the worst clock phase the time available from B's arrival to the midpoint's pick deadline is `D − H`. Costs besides interpolation (cadence verdict, normalise copy, dispatch, texture setup) are taken as 1.1 ms (E; sampler alone is M 0.04–0.13 ms; the rest is unmeasured).
+56:| Display, N | Window `D − H` | Margin at 14.51 (M p50, paced) | at 18.28 (M p99, paced) | at 41.82 (M p99, second GPU user) |
+67:### 3.3 Total against the TV: unknown
+82:## 4. Gates
+84:### Probe-only (no app code)
+92:### App-dependent
+95:## 5. Architecture
+125:### 5.1 Cadence: verdict, state and pair safety are three things
+143:### 5.2 Pacer: one position timeline for both modes
+150:- **First position of an epoch.** It is always a real frame: a midpoint needs two unique frames of the same epoch. `baseline = max(first slot whose time ≥ g, last real baseline + 1)`, then the pickability floor below. **The pacer keeps the baseline of the last real frame it reserved across a reset; a reset only forgets the band.** Real frames already reserved survive an epoch change in both modes, at the same baseline, so this floor is the same in both modes and the difference stays exactly N. Midpoints of the old epoch never constrain the new one: uncommitted ones are cancelled, and a committed one sits below `nextPickable`, which the pickability floor already clears (reserved slot ≥ `nextPickable` + N). **A change of N** is an epoch change and not a comparison between modes: the surviving real frame sits at its old N, so the floor is raised by `max(0, N_old − N_new)` and the new slot is still later than it.
+152:- **Pickability floor, on the baseline.** A real frame whose baseline is lower than `nextPickable` (it arrived too late for its slot) is raised to `nextPickable` (`lateArrival` + 1). Because the floor is applied to the baseline, it is the same in both modes. A midpoint position is never floored: in real-only mode it is empty, and in framegen mode its reserved slot is `N` slots later. If that reserved slot is itself no longer pickable, the midpoint is not requested (`midpointMiss` + 1).
+160:### 5.3 Display mode
+164:### 5.4 Generated-frame edge fix (provisional)
+168:## 6. Interfaces
+193:public struct SlotGrid: Sendable { public var anchorSlot: Int64; public var anchorTime: Double; public var period: Double; public var nextPickable: Int64
+195:public struct PacerConfig: Sendable { public var stepSlots: Int /* 2 or 1 */; public var base: Double; public var delaySlots: Int /* N */; public var epsilon: Double }
+199:    public mutating func reset(delaySlots: Int)   // on every epoch change; the N to use from now on. Forgets the band, keeps the last real baseline and the N it was reserved with (5.2)
+253:## 7. Phases and tasks
+277:## 8. Risks, ranked
+290:## 9. Decisions needed from you
+300:## 10. Cut from the first version
+304:## 11. Not verified
+308:## 12. First live session: run sheet
+320:## 13. Changes from version 1 after Astra's review
+354:| The startup clamp `max(ceil, nextPickable)` was applied after N was added, so the first frame differed by N − 1 slots between modes | 3.1 and 5.2: the rule computes a baseline slot without N, floor included; reserved slot = baseline + N; the claim is about reserved slots, presentation is measured separately |
+365:| The reset floor `firstFree − N` made the first baseline of an epoch depend on N | 5.2 and 6: the floor is `last real baseline + 1`, kept inside the pacer across `reset(delaySlots:)`; no slot number is passed in from outside, so a survivor cannot be left out. Only a change of N raises it, by `N_old − N_new` |
+
+ succeeded in 0ms:
+# Coding Workflow and Review
+Read this when: planning a feature, writing or debugging code, reviewing a diff or PR, committing/shipping, deciding whether to get a second-model review, or choosing between superpowers and the portable methodology skills.
+
+Rule of thumb: methodology skills are prompts, not tools. Load ONE per stage, only when the task warrants it (see [[TOOL-ROUTING]]). Do not run the whole chain on small edits.
+
+## Pick the tool (first match wins)
+| Need | Use | Kind | Available in |
+|---|---|---|---|
+| Unclear idea / requirements before any code | `skill:superpowers:brainstorming` (Claude); else `skill:engineering-checklists→grill-me` | plugin-skill / skill | Claude / all |
+| Written spec for a new feature or project | `skill:engineering-checklists→spec-driven-development` | skill | all |
+| Break a spec into ordered tasks | `skill:superpowers:writing-plans` (Claude); else `skill:engineering-checklists→planning-and-task-breakdown` | plugin-skill / skill | Claude / all |
+| Track tasks, dependencies, next work across sessions | `mcp:taskmaster-ai` (no rival task DB; ~45 tools, no recorded use, load on demand) | MCP | Claude, Codex (as `taskmaster_ai`), Prime |
+| Unfamiliar code: callers, impact, symbols | `mcp:gitnexus` first, then `cli:graphify`; `mcp:serena` for LSP-backed rename/edit | MCP / CLI | gitnexus = all except domni-headless; serena = Claude, Codex, Prime |
+| Implement a multi-file plan in thin slices | `skill:engineering-checklists→incremental-implementation` | skill | all |
+| Execute a written plan (Claude) | `skill:superpowers:executing-plans`; parallel independent tasks: `skill:superpowers:subagent-driven-development` | plugin-skill | Claude only |
+| Guided new feature with explorer/architect/reviewer agents | `skill:feature-dev:feature-dev` | plugin-skill | Claude only |
+| Behavior change or bug fix with proof | `skill:superpowers:test-driven-development` (Claude); else hub `skill:engineering-checklists→test-driven-development` | skill | all |
+| Bug, failing test, unexpected behavior | `skill:superpowers:systematic-debugging` (Claude); else hub `skill:engineering-checklists→debugging-and-error-recovery` | skill | all |
+| Before adding abstraction/dependency/service; trim bloat | `skill:ponytail:ponytail`; review a diff for deletable code: `skill:ponytail:ponytail-review` | plugin-skill | Claude only |
+| Portable "surgical, no overbuild" guard | `skill:engineering-checklists→karpathy-guidelines` | skill | all |
+| Refactor for clarity, behavior unchanged | `skill:engineering-checklists→code-simplification` | skill | all |
+| Review own diff or a PR (single pass, multi-axis) | `skill:engineering-checklists→code-review-and-quality` (portable); Claude PR with bots: `skill:code-review:code-review` | skill / plugin-skill | all / Claude |
+| Deep PR review with specialist agents (tests, silent failures, types, comments) | `skill:pr-review-toolkit:review-pr` | plugin-skill | Claude only |
+| Independent second-model review of a diff | `cli:codex` (`codex review`), or `(archived) gstack-codex` from Claude | CLI / skill | any harness with Bash (codex binary) |
+| Security-relevant diff | `skill:differential-review:differential-review`, then `skill:fp-check:fp-check` on findings | plugin-skill | Claude only |
+| Before claiming done | `skill:superpowers:verification-before-completion` (Claude); else the Verify section below | plugin-skill | Claude only |
+| Commit / branch / PR hygiene | `skill:engineering-checklists→git-workflow-and-versioning` (portable); Claude one-shot: `skill:commit-commands:commit-push-pr` | skill / plugin-skill | all / Claude |
+| Ship pipeline (merge base, test, changelog, PR) | `(archived) gstack-ship` only where gstack is already adopted | skill | all (hub) |
+
+## Default path
+1. Context: `mcp:gitnexus` context/impact on the symbols you will touch; read only targeted files. Check prior decisions in the vault first (policy in [[TOOL-ROUTING]]).
+2. If the request is vague: brainstorm/grill, then a short spec. If it is clear and small, skip to step 4.
+3. Plan: write a task list (`skill:engineering-checklists→planning-and-task-breakdown` or `skill:superpowers:writing-plans`). Persist only multi-session work in `mcp:taskmaster-ai`.
+4. Implement in thin slices with a failing test first for logic/bug changes (`skill:engineering-checklists→test-driven-development`). Apply `skill:ponytail:ponytail` (Claude) or `skill:engineering-checklists→karpathy-guidelines` (others) before adding any abstraction.
+5. Verify (section below), then self-review the diff with `skill:engineering-checklists→code-review-and-quality`.
+6. High-impact, security-sensitive or hard-to-reverse change: get an independent review (next section). Do not use the implementer as the reviewer.
+7. Commit with `skill:engineering-checklists→git-workflow-and-versioning` conventions; open PR only when asked.
+
+## When an alternative wins
+- Portable hub methodology skill -> any non-Claude harness (Codex, Prime, domni, agy): plugin skills do not exist there. In Claude both versions are listed; prefer superpowers (the only ones with real use: brainstorming, writing-plans, executing-plans), treat the hub twins as duplicates.
+- `skill:feature-dev:feature-dev` -> a large feature in an unfamiliar codebase where parallel explorer/architect agents pay off; over-heavy for small changes.
+- `skill:pr-review-toolkit:review-pr` -> broad PR needing test-coverage, silent-failure and type-design checks; `skill:code-review:code-review` -> quick PR pass; `skill:engineering-checklists→code-review-and-quality` -> no plugin available.
+- `cli:codex` review -> independent family for architecture, security-sensitive or high-impact code. Run it on the diff, e.g. `codex review --uncommitted` or `codex review --base main` (flags from `codex review --help`, CLI 0.164; verify flags before scripting). Delegate a bounded task with `cli:delegate` (`codex-luna|codex-terra|codex-sol|glm|local`); the caller still integrates and verifies.
+- `skill:engineering-checklists→doubt-driven-development` -> a plan/decision where hidden failure modes matter more than speed (fresh-context adversarial pass).
+- `skill:engineering-checklists→constraint-driven-development` -> a project needing a written quality bar (CONSTRAINTS.md) that agents must not lower.
+- `skill:engineering-checklists→source-driven-development` -> implementation against a library API; pair with `mcp:context7` for current docs.
+- gstack subset worth keeping (rest is on-demand): `(archived) gstack-autoplan` (only one with real use), `(archived) gstack-review`, `(archived) gstack-investigate`, `(archived) gstack-qa`, `(archived) gstack-ship`, `(archived) gstack-careful` / `(archived) gstack-guard` / `(archived) gstack-freeze` (destructive-command and directory-scope guards). Prefer the non-gstack equivalent above unless gstack is already set up for that repo.
+- `skill:ralph-loop:ralph-loop` -> an unattended iterate-until-tests-pass loop on a well-specified, mechanically verifiable task; cancel with `skill:ralph-loop:cancel-ralph`. Needs a hard completion condition.
+- `skill:ponytail:ponytail-audit` / `skill:ponytail:ponytail-debt` -> whole-repo over-engineering sweep / ledger of `ponytail:` comments.
+- `skill:caveman:caveman-review` or `skill:caveman:caveman-commit` -> only when terse output is wanted; not a quality tool.
+
+## Do not use / known broken
+- Do not run every methodology skill per task (explicitly rejected in [[TOOL-ROUTING]]); do not stack superpowers and a hub twin on the same stage.
+- Do not use `mcp:taskmaster-ai` as a spec store or second database; requirements belong in the spec file.
+- Do not claim an external reviewer approved work unless `codex review` (or equivalent) actually ran on the real diff ([[MODEL-ROUTING]]).
+- `mcp:code-review-graph` is named in policy but is configured only in Codex, not Claude: use `mcp:gitnexus` detect_changes/impact in Claude (`cli:engineering-brain-health` reports it OK in Codex).
+- `skill:gstack-*` beyond the subset above: 54 entries, near-zero use, repo has local patches; do not delete or regenerate.
+- Kept-but-stale harnesses (Kimi) are not review options. Removed: Gemini CLI, OpenCode, aider, Qwen Code, Grok.
+- Plugin skills (`superpowers`, `ponytail`, `pr-review-toolkit`, `feature-dev`, `ralph-loop`, `commit-commands`) are invisible outside Claude Code; a Codex/Prime/Hermes agent must use the hub equivalents.
+- Never push, open a PR or post review comments without the user's ask.
+
+## Verify the result
+- Run the project's own tests, type-check, lint and build; paste the command and result, never assume.
+- Behavior change: the new test fails before the fix and passes after.
+- Public API or shared symbol: `mcp:gitnexus` impact/detect_changes shows no unreviewed callers.
+- Frontend: assert in a browser (`skill:browser-and-computer-use→playwright-cli`), not just a build pass.
+- Security-sensitive: differential review plus `skill:fp-check:fp-check` before reporting; dynamic testing needs explicit authorization.
+- Independent review ran: quote the reviewer command and its findings; address or explicitly reject each.
+
+## Related
+[[INDEX]] [[TOOL-ROUTING]] [[MODEL-ROUTING]] [[HARNESS-INTEGRATION]] [[local-model-routing]] [[github-as-filesystem]]
+
+hook: PostToolUse
+exec
+/bin/zsh -lc "rg -n 'pickTime =|pickAbs|nextDrawable\\(|drainMS|drainMs|addPresentedHandler|func .*Vsync|presentationTime|presentedTime' research/probes/present_probe.swift | head -85" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+2:// -> CAMetalLayer drawable via CAMetalDisplayLink (--mode link) or via CADisplayLink + layer.nextDrawable() (--mode vsync), with HUD.
+3:// Prints pacing statistics from MTLDrawable.presentedTime.
+19://                     (c) layer.nextDrawable() (allowsNextDrawableTimeout = true, nil = "skipped"), its blocking time is recorded; (d) encode the link-mode pipeline;
+25://   --drain-ms X      (default 0 = off) only --mode vsync: when nextDrawable() blocks longer than X ms, this tick's drawable is returned unpresented (outcome "skipped")
+33://   --mode next       no display link, free-running nextDrawable() loop; prints "DIAGNOSTIC ONLY: no slot grid"; latency timer starts before nextDrawable() is called. Cannot be combined with --source counter.
+63:let nextMode = modeArg == "next"                     // next = no display link: a thread loops on layer.nextDrawable()
+64:let vsyncMode = modeArg == "vsync"                   // vsync = CADisplayLink clock + nextDrawable() per tick (no CAMetalDisplayLink)
+69:let drainMs = Double(arg("drain-ms", "0")) ?? 0          // --mode vsync: see the drain comment in counterCallback. 0 = off
+380:    var ndWait = 0.0, ndTried: UInt8 = 0, ndNil: UInt8 = 0   // --mode vsync: nextDrawable() blocking time, tried, returned nil
+447:    /// `drawable` is nil in vsync mode: the drawable is taken with layer.nextDrawable() only after a position was reserved for this slot.
+487:            if vsyncMode {                             // (c) blocking time of nextDrawable() is logged; nil = skipped
+489:                d = layer.nextDrawable()
+492:                // Measured 2026-11-19 (probes/out/g1/matrix_1646.txt, matrix_1651.txt): when nextDrawable() blocks, a frame is queued ahead of this one and every
+495:                else if drainMs > 0 && (CACurrentMediaTime() - t1) * 1000 > drainMs && now - lastDrain > 1 { d = nil; drains += 1; lastDrain = now }
+506:    /// --mode next: nextDrawable() blocks until a drawable is free, so the loop is paced by the swap queue, not by sleeping.
+507:    /// The latency timer starts before nextDrawable() is called, so the wait for a free drawable is inside the measured latency.
+512:                guard let d = layer.nextDrawable() else { texFail += 1; return }
+572:        drawable.addPresentedHandler { [self] d in
+573:            let t = d.presentedTime
+814:        if nw.isEmpty { print("nextDrawable() wait: no samples; nil drawables: \(ndNils)") }
+815:        else { print(String(format: "nextDrawable() wait (first %.1f s excluded): n=%d p50=%.3f p99=%.3f max=%.3f ms; nil drawables (whole run): %d", warm, nw.count, q(nw, 0.5) * 1000, q(nw, 0.99) * 1000, nw[nw.count - 1] * 1000, ndNils)) }
+847:                 vsyncMode ? "vsync" : "link", vsyncMode ? presentArg : "n/a", renderDelayMs, zeroPresented, trailingZero.count, drainMs, r.drains))
+864:    Thread.sleep(forTimeInterval: vsyncMode ? 1.2 : 0.3)   // let the last presented handlers arrive; vsync: also outlast nextDrawable()'s 1 s timeout in a tick in flight. Probe shutdown only
+874:    print("callbacks=\(r.callbacks) parityFlips=\(r.parityFlips) wrongThread=\(r.wrongThread) textureFailures=\(r.texFail) presentedHandlers=\(r.presented.count) presentedTime==0: \(r.presented.filter { $0.actual == 0 }.count)")
+884:    if !nextMode { stats(vsyncMode ? "presentedTime - slot time (targetTimestamp)" : "presentedTime - targetPresentationTimestamp", ok.map { $0.actual - $0.target }) }
+885:    stats("glass latency (presentedTime - time the frame was picked)", ok.map { $0.actual - $0.picked })
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+exec
+/bin/zsh -lc "rg -n 'activeFormat =|sessionPreset =|activeVideoM|alwaysDiscardsLate|AVSampleBufferRenderSynchronizer|AVAudioEngine|0\\.065|class .*([Ii]nterpol|[Aa]udio|Capture)|func .*uplicate' base/*/Sources/main.swift" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+base/codex-0.8/Sources/main.swift:32:    func isDuplicate(_ pixelBuffer: CVPixelBuffer) -> Bool {
+base/codex-0.8/Sources/main.swift:1343:    private let engine = AVAudioEngine()
+base/codex-0.8/Sources/main.swift:1446:    let synchronizer = AVSampleBufferRenderSynchronizer()
+base/codex-0.8/Sources/main.swift:1850:final class CaptureController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
+base/codex-0.8/Sources/main.swift:2184:        videoOutput.alwaysDiscardsLateVideoFrames = true
+base/codex-0.8/Sources/main.swift:2245:            device.activeFormat = format
+base/codex-0.8/Sources/main.swift:2246:            device.activeVideoMinFrameDuration = range.minFrameDuration
+base/codex-0.8/Sources/main.swift:2247:            device.activeVideoMaxFrameDuration = range.minFrameDuration
+base/smooth60-upstream/Sources/main.swift:32:    func isDuplicate(_ pixelBuffer: CVPixelBuffer) -> Bool {
+base/smooth60-upstream/Sources/main.swift:1194:    let synchronizer = AVSampleBufferRenderSynchronizer()
+base/smooth60-upstream/Sources/main.swift:1527:final class CaptureController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
+base/smooth60-upstream/Sources/main.swift:1849:        videoOutput.alwaysDiscardsLateVideoFrames = true
+base/smooth60-upstream/Sources/main.swift:1900:            device.activeFormat = format
+base/smooth60-upstream/Sources/main.swift:1901:            device.activeVideoMinFrameDuration = range.minFrameDuration
+base/smooth60-upstream/Sources/main.swift:1902:            device.activeVideoMaxFrameDuration = range.minFrameDuration
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc "sed -n '33,96p' research/PLAN.md" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+## 3. Latency: three separate budgets
+
+`H` = 16.683 ms (one frame at 60000/1001 Hz). `S` = one display slot: 8.333 ms at 120 Hz, 16.683 ms at 59.94 Hz.
+
+### 3.1 What frame generation adds: fixed by the schedule
+
+Both modes compute the same *baseline slot* for a real frame: the rule in section 5.2 does not look at `N`, and applies the same pickability floor in both. Framegen reserves baseline + `N`. So **the reserved slots differ by exactly N for the same inputs: D = N × S**. The display link's lead time and slot rounding apply to both modes and cancel. What reaches the glass is measured separately (G5, task 3.3): a missed callback or a late present can add to either mode.
+
+| Display | N | D |
+|---|---|---|
+| 120 Hz | 4 | 33.33 ms |
+| 120 Hz | 5 | 41.67 ms |
+| 59.94 Hz | 2 | 33.37 ms |
+| 59.94 Hz | 3 | 50.05 ms |
+
+**D = 33.3 ms meets the ≤ 35 ms target by construction. The open question is how often the midpoint is ready in time.**
+
+### 3.2 Midpoint readiness: the real risk
+
+The midpoint's slot is one frame (H) before B's. In the worst clock phase the time available from B's arrival to the midpoint's pick deadline is `D − H`. Costs besides interpolation (cadence verdict, normalise copy, dispatch, texture setup) are taken as 1.1 ms (E; sampler alone is M 0.04–0.13 ms; the rest is unmeasured).
+
+**The table is nominal.** It assumes B's first copy arrives exactly 2H after A's. Any later arrival of B (capture jitter, unmeasured) comes off every cell one for one, and so does a normalise copy slower than assumed. The pacer's tolerance band is late-only (section 5.2), so it never shortens this window. The deadline check in the app uses the real arrival time and the real reserved slot, not this table.
+
+| Display, N | Window `D − H` | Margin at 14.51 (M p50, paced) | at 18.28 (M p99, paced) | at 41.82 (M p99, second GPU user) |
+|---|---|---|---|---|
+| 120 Hz, 4 | 16.65 | **+1.04** | **−2.73** | −26.27 |
+| 59.94 Hz, 2 | 16.68 | +1.07 | −2.70 | −26.24 |
+| 120 Hz, 5 | 24.98 | +9.37 | +5.60 | −17.94 |
+| 59.94 Hz, 3 | 33.37 | +17.76 | +13.99 | −9.55 |
+
+Reading: at N = 4 the median midpoint just makes it in the worst phase and the slow tail does not. The phase drifts through all values on a 120 Hz display, so only part of the time is worst-case. A missed midpoint shows as a held real frame (one 33 ms interval) and is counted. The miss rate must be measured; it cannot be computed from these percentiles.
+
+Ways to gain margin: a machine that is plugged in, idle and out of Low Power Mode (unmeasured); 1600×896 interpolation (M p50 10.28, p99 12.32 over 8 s: about +4 ms); 1280×720 (M p50 4.84, p99 8.04: about +10 ms, generated frames clearly softer). 720p does **not** make N = 3 safe at 120 Hz (margin −0.8 ms at its p99).
+
+### 3.3 Total against the TV: unknown
+
+| Stage | Low | High | Label |
+|---|---|---|---|
+| Card + USB + delivery to the app | 30 | 66 | E. No Elgato figure exists; the low value is from a search summary. |
+| Ready → next usable slot | 0 | < 8.3 (120 Hz), < 16.7 (59.94 Hz) | E |
+| Display callback → reported presentation | ≈ 8 (hypothesis for full screen) | 41.6 | high value is M p50, small composited window |
+| **Capture-only, Mac side** | **≈ 38** | **≈ 116–124** | E, illustrative sums |
+| Framegen at N = 4 / 2 | +33.3 | +33.4 | section 3.1 |
+| **With generation** | **≈ 71** | **≈ 149–158** | E |
+
+The TV's own processing is subtracted in the real measurement, and the Mac panel's scan-out and pixel response are not in this table. So the true number comes only from filming both screens (G5).
+
+**Your two targets together:** total ≤ 60 ms requires capture-only ≤ 26.7 ms. A capture-only result at the phase 2 bar of 50 ms would give about 83 ms total.
+
+## 4. Gates
+
+### Probe-only (no app code)
+| ID | Question | Needs | Method | Outcome recorded |
+|---|---|---|---|---|
+| G1 | Display path in full screen: callback-to-presentation time and pacing in 120 Hz and 59.94 Hz modes | plugged in, Low Power Mode off, other jobs finished, the screen for about 5 min | `probes/present_probe`, **display-link backend** (the one section 5.2 is written for), after these changes: content is a counter at positions H apart (60000/1001 Hz), reserved by the section 5.2 rule with `base` = 0 and N = 0; log the display mode actually applied, every slot's content id, skipped callbacks and zero presentation times. A plain `nextDrawable` loop is run too, timer started before `nextDrawable()`, as a diagnostic only: it cannot pass the gate, because it has no slot grid to reserve on. | per display mode: reported-presentation minus callback-entry time, p50 and p99; % of content intervals at 16.68 ± 2 ms; glitches in every rolling 15 s. **Pass = in at least one display mode, with the display link: p99 latency ≤ 20 ms, ≥ 99.5 % of intervals in band, and ≤ 1 glitch in every rolling 15 s window, over 5 minutes.** |
+| G2 | What does the card offer and deliver? | Elgato on USB, 1 min | `probes/list_capture` (list), then `--open` after its fixes | negotiated USB speed, advertised formats and rates, active format, delivered subtype and IOSurface backing. "Uncompressed" is marked verified only with transport evidence. |
+| G3 | Can OBS and a second app capture together? | Elgato, PS5, OBS already recording to disk in its existing configuration; no helper restart, no scene edit | `probes/list_capture --open` after fixes: `canAddInput`/`canAddOutput` checks; distinct results for permission denied, lock denied (-11817), device in use (-11815), preset renegotiation, zero frames | both clients' frame counts, audio meter and OBS drop counters before / during / after. If sharing fails: "simultaneous mode blocked in the current setup" and the fallback list in `reviews/phase1-evidence/coexistence.md` applies. |
+| G4 | Idle interpolation speed | plugged in, Low Power Mode off, no other jobs | `probes/interp_speed_res "<recording>" 1500 600 1920 1080 33.37 1` | p50/p95/p99/max against the target p99 ≤ 12 ms. Pass or fail is recorded; the target stays until you change it. |
+
+### App-dependent
+| G5 | Capture-only latency against the TV | phase 2 build, PS5, TV, phone at 240 fps | section 12 | distribution (median, worst), camera uncertainty ± 4.2 ms, TV picture mode, go / no-go from you |
+
+## 5. Architecture
+
+
+exec
+/bin/zsh -lc "rg -n 'BlackHole|PTS|presentationTimeStamp|AVAudio|HostTime|DeviceID|device' base/ps5audio-blackhole-stable.swift | head -65" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "rg -n -A5 -B3 'let now = CACurrentMediaTime\\(|let pick.*CACurrentMediaTime\\(' research/probes/present_probe.swift | head -70" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+1:// ps5audio: Elgato 4K S audio -> BlackHole 2ch, so OBS's "PS5 Audio" source reads BlackHole instead of the card.
+3:// Path: AVCaptureSession (Elgato) -> ring buffer -> output-only AVAudioEngine (BlackHole).
+4:// (Previous version used one AVAudioEngine for both devices: it ran but output silence. Kept as main.swift.bak-avengine.)
+5:// Exits on device loss; run it under a restart loop.
+81:func outputDevice(_ match: String) -> AudioDeviceID? {
+84:  var ids = [AudioDeviceID](repeating: 0, count: Int(s) / 4); AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &s, &ids)
+108:let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified)
+109:  .devices.first { $0.localizedName.contains("Elgato 4K S") }
+112:guard let input = try? AVCaptureDeviceInput(device: elgato), session.canAddInput(input) else { die("cannot open Elgato") }
+122:// Output: engine that only plays (never touches inputNode) into BlackHole.
+123:guard let bh = outputDevice("BlackHole 2ch") else { die("BlackHole 2ch not found") }
+124:let engine = AVAudioEngine()
+125:let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+126:let src = AVAudioSourceNode(format: fmt) { _, _, frames, abl in
+134:  try engine.outputNode.auAudioUnit.setDeviceID(bh)
+136:  guard engine.outputNode.auAudioUnit.deviceID == bh else { die("output route changed") }
+139:print("running: Elgato 4K S -> BlackHole 2ch"); fflush(stdout)
+143:  if !session.isRunning || !engine.isRunning || !elgato.isConnected { die("lost device, exiting") }
+
+ succeeded in 0ms:
+416-    }
+417-
+418-    func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+419:        let now = CACurrentMediaTime()
+420-        if linkThread != nil && Thread.current != linkThread { wrongThread += 1 }
+421-        if t0 == 0 { t0 = update.targetPresentationTimestamp }
+422-        callbacks += 1
+423-        cbTime.append(now)
+424-        lead.append(update.targetPresentationTimestamp - now)
+--
+432-    @objc func vsyncTick(_ dl: CADisplayLink) {
+433-        let entry = CACurrentMediaTime(), entryTicks = mach_absolute_time()
+434-        if renderDelayTicks > 0 { mach_wait_until(entryTicks + renderDelayTicks) }   // (a)
+435:        let now = CACurrentMediaTime()                 // pick time
+436-        if linkThread != nil && Thread.current != linkThread { wrongThread += 1 }
+437-        let target = dl.targetTimestamp
+438-        if t0 == 0 { t0 = target }
+439-        callbacks += 1
+440-        cbTime.append(now)
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+codex
+## 1. Verdict
+
+Build a minimal Mac player with a real-frame mode first, then enable generation only after capture sharing passes with OBS streaming.  
+Start on the built-in display at 59.94 Hz. Late drawable acquisition reached 24.2–24.7 ms median from frame pick to reported presentation, measured ([RESULTS.md](research/RESULTS.md)).  
+Budget an extra 33.4 ms for generation, estimate ([pacer design](research/PLAN.md)). Each midpoint needs the next distinct game frame.  
+Use wired player audio and keep the controller connected directly to the PS5. Give the owner an immediate real-frame switch.  
+Judge success by filmed controller response, acoustic sync, and OBS output. Smooth60’s 59.66 displayed fps measured preview throughput alone, measured ([live verification](base/codex-0.8/Smooth60-4K-Live-Verification.md)).
+
+## 2. Latency budget
+
+Times are milliseconds. **M** means **measured ([RESULTS.md](research/RESULTS.md))** on the built-in display or in component probes under load, with OBS absent. **E** means **estimate**. Budgets follow a distinct **real** frame from HDMI output.
+
+| Stage | Real frames only | With generation | Basis |
+|---|---:|---:|---|
+| HDMI out → video capture callback | C | C | Unknown. The vendor’s ≈30 ms preview estimate covers a different boundary ([brief](plan/BRIEF.md)). |
+| Callback → eligible for frame pick | Q | Q | Local preparation plus slot phase. Phase alone E 0–16.7 on time. Sampled luma comparison M ≈0.04 median. Measure live copies and jitter. |
+| Scheduled hold on real frames | E 0 | E 33.4 | Two display slots on the same baseline. Midpoint computation overlaps the hold. |
+| Midpoint readiness | — | M 4.84 median / 8.04 p99 at 720p | E 16.68 nominal worst-phase budget after the second input arrives. Copy, dispatch and late arrival consume it. At 1080p, competing GPU work produced M 41.82 p99. |
+| Pick → reported presentation, including GPU render | M 24.2–24.7 median | Same path, pending live verification | M 25.2 p99 in the clean short run, 40–42 with spikes. The clock tick precedes the pick by E 8, already inside the capture-to-pick accounting. |
+| Reported presentation → photons at measured screen row | P | P | Unknown scanout and pixel response. Calibrate optically. |
+| **HDMI out → photons, nominal** | **E C + Q + 24–25 + P** | **E C + Q + 58 + P** | A queued drawable can add M ≈16.7 until drained. Controller transport, game sampling and console rendering precede HDMI output. |
+| HDMI audio → ear | A + W + O | A + W + O | Measure A through capture/helper/BlackHole, W as player wait, O through output hardware to ear. Each route needs its own calibration. |
+
+## 3. Sync design
+
+Use one monotonic host clock. Convert video capture PTS from its session clock. Timestamp PCM read from BlackHole and use a simultaneous console flash/click to recover the offset introduced by the helper. For each sound, predict when its matching picture reaches the calibrated screen row. Schedule audio for **target photon time minus effective output latency**. Derive that latency from output sample/host timestamps and acoustic calibration, counting device buffering only once. Track clock drift with a bounded PCM ring and gentle resampling. Re-anchor after route, display or playback-mode changes.
+
+Monitor the game through exactly one audible path. When the player handles monitoring, silence only OBS’s duplicate local game monitor while retaining its stream mix. AirPods AAC delay is **150–250 ms estimate** ([brief](plan/BRIEF.md)). If the earliest acoustic click already trails the picture, audio scheduling cannot advance it. Use wired headphones or speakers for tight control. An optional AirPods sync mode must delay video by the measured excess and show that controller-latency cost.
+
+## 4. Architecture choice and why
+
+Reuse Codex’s duplicate sampler, low-resolution midpoint path and SDR color-tag handling. Preserve real frames at the delivered resolution. Both existing capture controllers write `activeFormat` and frame durations. Codex also used a **65 ms playback buffer, measured ([live verification](base/codex-0.8/Smooth60-4K-Live-Verification.md))**. A small player makes each queue and deadline observable.
+
+Open video at the existing format, guard against implicit preset renegotiation, and verify actual delivery with OBS active. Read the existing BlackHole feed independently. Use `CADisplayLink`, late `nextDrawable()` and plain `present()` for per-frame feedback. AVSampleBufferDisplayLayer remains the comparison baseline. Port the simulated pacer with shared baseline slots, bounded storage and one VT request in flight. Generate only from consecutive distinct frames in locked cadence. On a cut, discontinuity or missed deadline, hold the previous real image and discard stale work.
+
+## 5. Measurement plan with pass bars
+
+All numeric test settings and acceptance bars below are **estimates** proposed for sign-off.
+
+- **Instrument each frame.** Log source PTS in host time, callback entry, distinct-frame ID, VT completion, reserved slot, pick, drawable wait and `presentedTime`. Report median/p95/p99 and misses by frame type. First repeat the display probe for 5 minutes on AC, then under the actual multistream workload. Proposed streaming bars are pick→presentation p99 ≤30 ms, ≥99.5% of moving-content intervals within 16.68 ±2 ms and ≤1 glitch per rolling 15 s. The historical 20 ms p99 target remains unmet.
+- **Film and listen.** At 240 fps, film the controller press and the same flash at matching heights on LG passthrough and Mac. Record the click at the ear position on a synchronized audio track. Repeat ≥30 times per mode, output route and comparator. Camera resolution is ≈4.2 ms/frame. Report Mac-minus-LG, button-to-photon and click-minus-flash distributions. Isolating absolute card delay requires a timed HDMI source and calibrated reference display. Proposed passes are generation adding ≤35 ms median to real frames and absolute A/V error ≤15 ms p95. Claim an advantage over FrameAmp or Smooth60 only when paired differences exceed measurement uncertainty.
+- **Protect the stream.** Compare matched OBS-only and player-on runs for 30 minutes with identical scenes, destinations and encoders. Require unchanged negotiated format, no audio gaps, and no repeatable increase in rendering lag, encoding lag or output drops. Check game/mic sync in the recording as well as player sync at the ear.
+
+## 6. Tasks
+
+Each row is one worker call, in order. Proposed player files are under `Player/`. Sol, Opus and Sonnet denote GPT 6.2 Sol, Claude Opus 5.5 and Claude Sonnet 5.5. GPT 6.2 Astra owns timing acceptance. Claude Fable 5.2 judges physical sync and stream coexistence.
+
+| ID | Worker | Files | Input → output | Check and independent reviewer |
+|---|---|---|---|---|
+| A | Sol | `research/probes/list_capture.swift` | Running OBS and helper → passive sharing trace | Fable checks formats, both clients’ counters and audio through open/close. |
+| B | Sonnet | `present_probe.swift`, `Player/Presenter.swift` | Probe path → instrumented real-frame player | Astra checks optical baseline, queue recovery and display-mode restoration. |
+| C | Opus | `pacer_sim.py`, `Player/Pacer.swift` | Unconfirmed pacer design → slot scheduler | Astra compares slot sequences through late arrivals, resets and mode switches. |
+| D | Sol | Codex `Sources/main.swift`, `Player/Interpolation.swift` | Captured pairs → deadline-bound midpoints | Astra checks distinct images, cadence loss, misses and real-frame timing. |
+| E | Opus | `Player/Monitor.swift` | BlackHole PCM and photon targets → calibrated playback | Fable checks acoustic residuals, drift and reconnects. |
+| F | Sonnet | `plan/acceptance.md` | Paired traces, footage and OBS statistics → mode-by-mode results | Fable judges stream/sync gates. Astra verifies latency distributions and comparator claims. |
+
+## 7. Risks and cuts
+
+On contention, cut MetalFX, HUD and player recording first. Bilinear conversion cost **0.63 ms median** versus **3.44 ms** for MetalFX alone, measured ([RESULTS.md](research/RESULTS.md)). Keep lower-resolution midpoints, then disable generation if deadlines still slip. If capture sharing disrupts OBS, stop the player and use LG passthrough. A separate capture path would need its own latency and coexistence measurements.
+
+## 8. Open questions for the owner
+
+- Is the built-in panel still the play screen, and can the LG show passthrough beside it for filming?
+- Which wired listening route would you use during streams?
+- What measured button-to-photon increase over LG passthrough would make you choose real-frame mode?
+tokens used
+43,218
+## 1. Verdict
+
+Build a minimal Mac player with a real-frame mode first, then enable generation only after capture sharing passes with OBS streaming.  
+Start on the built-in display at 59.94 Hz. Late drawable acquisition reached 24.2–24.7 ms median from frame pick to reported presentation, measured ([RESULTS.md](research/RESULTS.md)).  
+Budget an extra 33.4 ms for generation, estimate ([pacer design](research/PLAN.md)). Each midpoint needs the next distinct game frame.  
+Use wired player audio and keep the controller connected directly to the PS5. Give the owner an immediate real-frame switch.  
+Judge success by filmed controller response, acoustic sync, and OBS output. Smooth60’s 59.66 displayed fps measured preview throughput alone, measured ([live verification](base/codex-0.8/Smooth60-4K-Live-Verification.md)).
+
+## 2. Latency budget
+
+Times are milliseconds. **M** means **measured ([RESULTS.md](research/RESULTS.md))** on the built-in display or in component probes under load, with OBS absent. **E** means **estimate**. Budgets follow a distinct **real** frame from HDMI output.
+
+| Stage | Real frames only | With generation | Basis |
+|---|---:|---:|---|
+| HDMI out → video capture callback | C | C | Unknown. The vendor’s ≈30 ms preview estimate covers a different boundary ([brief](plan/BRIEF.md)). |
+| Callback → eligible for frame pick | Q | Q | Local preparation plus slot phase. Phase alone E 0–16.7 on time. Sampled luma comparison M ≈0.04 median. Measure live copies and jitter. |
+| Scheduled hold on real frames | E 0 | E 33.4 | Two display slots on the same baseline. Midpoint computation overlaps the hold. |
+| Midpoint readiness | — | M 4.84 median / 8.04 p99 at 720p | E 16.68 nominal worst-phase budget after the second input arrives. Copy, dispatch and late arrival consume it. At 1080p, competing GPU work produced M 41.82 p99. |
+| Pick → reported presentation, including GPU render | M 24.2–24.7 median | Same path, pending live verification | M 25.2 p99 in the clean short run, 40–42 with spikes. The clock tick precedes the pick by E 8, already inside the capture-to-pick accounting. |
+| Reported presentation → photons at measured screen row | P | P | Unknown scanout and pixel response. Calibrate optically. |
+| **HDMI out → photons, nominal** | **E C + Q + 24–25 + P** | **E C + Q + 58 + P** | A queued drawable can add M ≈16.7 until drained. Controller transport, game sampling and console rendering precede HDMI output. |
+| HDMI audio → ear | A + W + O | A + W + O | Measure A through capture/helper/BlackHole, W as player wait, O through output hardware to ear. Each route needs its own calibration. |
+
+## 3. Sync design
+
+Use one monotonic host clock. Convert video capture PTS from its session clock. Timestamp PCM read from BlackHole and use a simultaneous console flash/click to recover the offset introduced by the helper. For each sound, predict when its matching picture reaches the calibrated screen row. Schedule audio for **target photon time minus effective output latency**. Derive that latency from output sample/host timestamps and acoustic calibration, counting device buffering only once. Track clock drift with a bounded PCM ring and gentle resampling. Re-anchor after route, display or playback-mode changes.
+
+Monitor the game through exactly one audible path. When the player handles monitoring, silence only OBS’s duplicate local game monitor while retaining its stream mix. AirPods AAC delay is **150–250 ms estimate** ([brief](plan/BRIEF.md)). If the earliest acoustic click already trails the picture, audio scheduling cannot advance it. Use wired headphones or speakers for tight control. An optional AirPods sync mode must delay video by the measured excess and show that controller-latency cost.
+
+## 4. Architecture choice and why
+
+Reuse Codex’s duplicate sampler, low-resolution midpoint path and SDR color-tag handling. Preserve real frames at the delivered resolution. Both existing capture controllers write `activeFormat` and frame durations. Codex also used a **65 ms playback buffer, measured ([live verification](base/codex-0.8/Smooth60-4K-Live-Verification.md))**. A small player makes each queue and deadline observable.
+
+Open video at the existing format, guard against implicit preset renegotiation, and verify actual delivery with OBS active. Read the existing BlackHole feed independently. Use `CADisplayLink`, late `nextDrawable()` and plain `present()` for per-frame feedback. AVSampleBufferDisplayLayer remains the comparison baseline. Port the simulated pacer with shared baseline slots, bounded storage and one VT request in flight. Generate only from consecutive distinct frames in locked cadence. On a cut, discontinuity or missed deadline, hold the previous real image and discard stale work.
+
+## 5. Measurement plan with pass bars
+
+All numeric test settings and acceptance bars below are **estimates** proposed for sign-off.
+
+- **Instrument each frame.** Log source PTS in host time, callback entry, distinct-frame ID, VT completion, reserved slot, pick, drawable wait and `presentedTime`. Report median/p95/p99 and misses by frame type. First repeat the display probe for 5 minutes on AC, then under the actual multistream workload. Proposed streaming bars are pick→presentation p99 ≤30 ms, ≥99.5% of moving-content intervals within 16.68 ±2 ms and ≤1 glitch per rolling 15 s. The historical 20 ms p99 target remains unmet.
+- **Film and listen.** At 240 fps, film the controller press and the same flash at matching heights on LG passthrough and Mac. Record the click at the ear position on a synchronized audio track. Repeat ≥30 times per mode, output route and comparator. Camera resolution is ≈4.2 ms/frame. Report Mac-minus-LG, button-to-photon and click-minus-flash distributions. Isolating absolute card delay requires a timed HDMI source and calibrated reference display. Proposed passes are generation adding ≤35 ms median to real frames and absolute A/V error ≤15 ms p95. Claim an advantage over FrameAmp or Smooth60 only when paired differences exceed measurement uncertainty.
+- **Protect the stream.** Compare matched OBS-only and player-on runs for 30 minutes with identical scenes, destinations and encoders. Require unchanged negotiated format, no audio gaps, and no repeatable increase in rendering lag, encoding lag or output drops. Check game/mic sync in the recording as well as player sync at the ear.
+
+## 6. Tasks
+
+Each row is one worker call, in order. Proposed player files are under `Player/`. Sol, Opus and Sonnet denote GPT 6.2 Sol, Claude Opus 5.5 and Claude Sonnet 5.5. GPT 6.2 Astra owns timing acceptance. Claude Fable 5.2 judges physical sync and stream coexistence.
+
+| ID | Worker | Files | Input → output | Check and independent reviewer |
+|---|---|---|---|---|
+| A | Sol | `research/probes/list_capture.swift` | Running OBS and helper → passive sharing trace | Fable checks formats, both clients’ counters and audio through open/close. |
+| B | Sonnet | `present_probe.swift`, `Player/Presenter.swift` | Probe path → instrumented real-frame player | Astra checks optical baseline, queue recovery and display-mode restoration. |
+| C | Opus | `pacer_sim.py`, `Player/Pacer.swift` | Unconfirmed pacer design → slot scheduler | Astra compares slot sequences through late arrivals, resets and mode switches. |
+| D | Sol | Codex `Sources/main.swift`, `Player/Interpolation.swift` | Captured pairs → deadline-bound midpoints | Astra checks distinct images, cadence loss, misses and real-frame timing. |
+| E | Opus | `Player/Monitor.swift` | BlackHole PCM and photon targets → calibrated playback | Fable checks acoustic residuals, drift and reconnects. |
+| F | Sonnet | `plan/acceptance.md` | Paired traces, footage and OBS statistics → mode-by-mode results | Fable judges stream/sync gates. Astra verifies latency distributions and comparator claims. |
+
+## 7. Risks and cuts
+
+On contention, cut MetalFX, HUD and player recording first. Bilinear conversion cost **0.63 ms median** versus **3.44 ms** for MetalFX alone, measured ([RESULTS.md](research/RESULTS.md)). Keep lower-resolution midpoints, then disable generation if deadlines still slip. If capture sharing disrupts OBS, stop the player and use LG passthrough. A separate capture path would need its own latency and coexistence measurements.
+
+## 8. Open questions for the owner
+
+- Is the built-in panel still the play screen, and can the LG show passthrough beside it for filming?
+- Which wired listening route would you use during streams?
+- What measured button-to-photon increase over LG passthrough would make you choose real-frame mode?

@@ -1,0 +1,422 @@
+--- Player/scratch-hdr/Pipeline.swift.bak-budget-2028	2026-11-29 20:28:45
++++ Player/Sources/Pipeline.swift	2026-11-29 20:50:50
+@@ -289,7 +289,7 @@
+         var predictCalls = 0, slotsRequested = 0, ready = 0, armed = 0
+         var missLate = 0, missNotReady = 0, missNoTimer = 0, notPresented = 0, superseded = 0, staleReady = 0, evicted = 0
+         var syphonCalls = 0, staleCapture = 0, suppressions = 0, verifySkips = 0, restores = 0, faults = 0, motionHold = 0, otherEnd = 0
+-        var skipUnlocked = 0, skipCut = 0, skipGap = 0, skipSuppressed = 0, skipNoPrev = 0
++        var skipUnlocked = 0, skipCut = 0, skipGap = 0, skipSuppressed = 0, skipNoPrev = 0, whipHolds = 0
+         var realShown = 0, predShown = 0, noPresentedTime = 0
+     }
+     /// One prediction slot from request to its single trace row. pending: asked Motion; armed: timer set;
+@@ -309,6 +309,11 @@
+     // q state
+     private var det = Cadence()
+     private var prevDistinct: Frame?
++    private var prevGrid: [UInt8] = []          // q: raw luma grid of the previous distinct frame (whip detector, interp only)
++    /// Measured on the owner's PQ footage (5 segments, 1872 moving pairs, MAD of the two frames the in-between spans):
++    /// > 10 caught 78 of the 109 worst in-betweens (artifact > 40000 ppm) and 20 clean ones; fires on ~1% of live frames.
++    /// PS5_WHIP overrides for tuning. ponytail: SDR (PS5 HDR off) uses the same codes, not re-measured.
++    static let whipMAD: Double = Double(ProcessInfo.processInfo.environment["PS5_WHIP"] ?? "") ?? 10
+     private var lastReal: Picture?            // one retained reference, for R / gen-off restore
+     private var restoredEpoch: UInt64 = 0, restoredID: UInt64 = .max
+     private var genOn: Bool
+@@ -316,7 +321,8 @@
+     // the motion budget). Only for frames that generate; others are shown on arrival as before.
+     private var interpOn: Bool
+     private var interpEpoch: UInt64 = 0          // q: epoch whose real C is shown after its own in-between (by design)
+-    private var deferred: Picture?               // gate: a deferred real C waiting for its time
++    private var deferred: [Picture] = []         // gate: deferred real frames waiting for their time, due ascending
++                                                 // (2 at once when the budget is over half a period, e.g. vtof at 30 fps)
+     private lazy var realTimer: DispatchSourceTimer = {
+         let t = DispatchSource.makeTimerSource(flags: .strict, queue: timerQ)
+         t.setEventHandler { [weak self] in self?.fireDeferred() }
+@@ -436,12 +442,12 @@
+             for t in timers { t.source.cancel() }
+             pacer.cancel()
+             realTimer.cancel()
+-            gate.lock(); if let p = deferred { deferred = nil; p.lease.release() }; gate.unlock()
++            gate.lock(); for p in deferred { p.lease.release() }; deferred.removeAll(); gate.unlock()
+             for h in paced { h.pic.lease.release() }
+             paced.removeAll()
+             for i in recs.indices where recs[i].state != .done { finish(i, "stopped") }   // one row per slot, even at exit
+             lastReal?.lease.release(); lastReal = nil
+-            prevDistinct = nil
++            prevDistinct = nil; prevGrid = []
+             cur.removeAll(keepingCapacity: true)
+             return true
+         }
+@@ -468,7 +474,7 @@
+             motion.invalidate(epoch)
+             gate.unlock()
+             endSlots(hostNow())
+-            prevDistinct = nil
++            prevDistinct = nil; prevGrid = []
+             lastReal?.lease.release(); lastReal = nil
+             det = Cadence()
+             generatedForPrev = false
+@@ -630,9 +636,21 @@
+ 
+         // Interpolation: decide now (before the real is shown) whether this frame gets an in-between; verify is not used.
+         // Interpolation runs at 2x only: at 4x the real C (+38 ms) would land after the next frame's arrival (Astra P1).
+-        let interpGen = interpOn && genOn && factor > 1
++        // deferReal: C waits for its time (cadence and gen allow an in-between). interpGen: the in-between is really made.
++        // A camera whip (raw luma MAD vs the previous distinct frame above whipMAD) moves further than the block search
++        // reaches and shatters the in-between (boxes, ghost copies): C keeps its time, B simply stays up (native 30 fps).
++        let deferReal = interpOn && genOn && factor > 1
+             && Self.shouldGenerate(v, gap: prevDistinct.map { f.arrival - $0.arrival }, factor: 2, enabled: true, suppressed: now < suppressedUntil)
+-        let interpDelta = 0.013                                    // the in-between 13 ms after C's arrival (motion budget)
++        var whip = Double.nan
++        if interpOn {
++            let g = LumaGrid.grid(f.image, rowStep: 8, colStep: 4)   // 0.33 ms at 4K
++            whip = LumaGrid.mad(prevGrid, g)   // nan on the first frame or after a size change
++            prevGrid = g
++        }
++        let interpGen = deferReal && !(whip > Self.whipMAD)
++        if deferReal && !interpGen { st.whipHolds += 1; ev.missReason += String(format: " whip=%.1f: no in-between", whip) }
++        // The in-between is shown interpDelta after C's arrival (motion budget; replay ready p99: block 14 ms, vtof 22 ms).
++        let interpDelta = c.deadlineMs > 0 ? c.deadlineMs / 1000 : (c.motion == .vtof ? 0.022 : 0.015)
+ 
+         // Real wins: new epoch, invalidate older work, show B now (interpolation: after its in-between).
+         var p = pic
+@@ -642,15 +660,23 @@
+         cancelArmedLocked()
+         presenter.invalidate(epoch)      // lead fix: Presenter drops epochs below the value passed
+         motion.invalidate(epoch)         // lead integration: Motion skips slots of older epochs
+-        // A previous real still waiting (next frame came early) is shown now, re-tagged to the new epoch so the
+-        // invalidation above cannot erase it (Astra P1); it precedes this frame's own pictures.
+-        if var old = deferred { deferred = nil; old.epoch = epoch; presenter.submit(old) }
++        // Previous reals still waiting are re-tagged to the new epoch so the invalidation above cannot erase them
++        // (Astra P1). They keep their own time only if this frame is deferred too and the newest is due at least 2 ms
++        // before this frame's in-between (budget over half a period); otherwise all are shown now, in order, before
++        // this frame's pictures (never keep an older one while showing a newer one).
++        let keepUntil = deferReal ? f.arrival + interpDelta - 0.002 : -Double.infinity
++        for i in deferred.indices { deferred[i].epoch = epoch }
++        if let last = deferred.last, last.due > keepUntil {
++            for old in deferred { presenter.submit(old) }
++            deferred.removeAll()
++        }
+         p.epoch = epoch
+         p.lease.retain()                 // our lastReal reference
+-        if interpGen {
++        if deferReal {
+             p.due = f.arrival + interpDelta + v.period / 2
+-            deferred = p                 // keeps the callback's reference until fireDeferred submits it
+-            realTimer.schedule(deadline: DispatchTime(uptimeNanoseconds: UInt64(max(0, p.due) * 1e9)), repeating: .never, leeway: .nanoseconds(0))
++            deferred.append(p)           // keeps the callback's reference until fireDeferred submits it
++            let next = deferred[0].due
++            realTimer.schedule(deadline: DispatchTime(uptimeNanoseconds: UInt64(max(0, next) * 1e9)), repeating: .never, leeway: .nanoseconds(0))
+             interpEpoch = epoch
+         } else {
+             presenter.submit(p)          // consumes the callback's reference
+@@ -789,10 +815,14 @@
+     /// timerQ: the deferred real C reaches its time.
+     private func fireDeferred() {
+         gate.lock()
+-        if let p = deferred, hostNow() >= p.due - 0.0005 {
+-            deferred = nil
++        let now = hostNow()
++        while let p = deferred.first, now >= p.due - 0.0005 {
++            deferred.removeFirst()
+             if p.epoch == epoch { presenter.submit(p) } else { p.lease.release() }
+         }
++        if let p = deferred.first {
++            realTimer.schedule(deadline: DispatchTime(uptimeNanoseconds: UInt64(max(0, p.due) * 1e9)), repeating: .never, leeway: .nanoseconds(0))
++        }
+         gate.unlock()
+     }
+ 
+@@ -904,7 +934,7 @@
+                 "slotsRequested": st.slotsRequested, "ready": st.ready, "armed": st.armed, "predSubmitted": sub,
+                 "timerStale": stale, "missLate": st.missLate, "missNotReady": st.missNotReady, "missNoTimer": st.missNoTimer,
+                 "superseded": st.superseded, "staleReady": st.staleReady, "suppressions": st.suppressions,
+-                "restores": st.restores, "staleCapture": st.staleCapture, "syphonCalls": st.syphonCalls, "watchdogWarnings": presenter.watchdogFires, "resetRetirements": presenter.resetRetirements, "gpuFailures": presenter.gpuFailures, "verifySkips": st.verifySkips, "faults": st.faults, "motionHold": st.motionHold, "slotOtherEnd": st.otherEnd, "skipUnlocked": st.skipUnlocked, "skipCut": st.skipCut, "skipGap": st.skipGap,
++                "restores": st.restores, "staleCapture": st.staleCapture, "syphonCalls": st.syphonCalls, "watchdogWarnings": presenter.watchdogFires, "resetRetirements": presenter.resetRetirements, "gpuFailures": presenter.gpuFailures, "verifySkips": st.verifySkips, "whipHolds": st.whipHolds, "faults": st.faults, "motionHold": st.motionHold, "slotOtherEnd": st.otherEnd, "skipUnlocked": st.skipUnlocked, "skipCut": st.skipCut, "skipGap": st.skipGap,
+                 "skipSuppressed": st.skipSuppressed, "skipNoPrev": st.skipNoPrev, "realShown": st.realShown,
+                 "predShown": st.predShown, "noPresentedTime": st.noPresentedTime,
+                 "droppedSlots": d.droppedSlots, "phaseFlips": d.phaseFlips, "latePromotions": d.latePromotions,
+@@ -962,7 +992,7 @@
+             pipeline: delivered \(n("delivered")) distinct \(n("distinct")) duplicates \(n("duplicates")) (shown as real \(n("dupShown")), \
+             held for a prediction \(n("dupHeld")), after own midpoint \(n("dupAfterMidpoint")) must be 0) cuts \(n("cuts")) static \(n("staticFrames")) phase-new \(n("phaseNew")) dup-phase-new \(n("dupPhaseNew")) \
+             state \(det.state.rawValue) period \(String(format: "%.2f", det.period * 1000)) ms
+-              lock gains \(n("lockGains")) losses \(n("lockLosses")) suppressions \(n("suppressions")) verify skips \(n("verifySkips")) restores \(n("restores")) \
++              lock gains \(n("lockGains")) losses \(n("lockLosses")) suppressions \(n("suppressions")) verify skips \(n("verifySkips")) whip holds \(n("whipHolds")) restores \(n("restores")) \
+             | dropped slots \(n("droppedSlots")) phase flips \(n("phaseFlips")) late promotions \(n("latePromotions"))
+               predict calls \(n("predictCalls")) slots \(n("slotsRequested")) ready \(n("ready")) armed \(n("armed")) \
+             submitted \(n("predSubmitted")) shown \(n("predShown"))
+--- Player/scratch-hdr/Types.swift.bak-budget-2028	2026-11-29 20:28:45
++++ Player/Sources/Types.swift	2026-11-29 20:29:01
+@@ -275,7 +275,7 @@
+     var searchPx = 96                     // search radius in FULL-RES pixels
+     var strength = 1.0
+     var verify = true
+-    var deadlineMs = 12.0
++    var deadlineMs = 0.0              // 0 = auto by --motion (block 15 ms, vtof 22 ms: measured ready p99 14 / 22 ms)
+     var syphon = true
+     var syphonGenerated = false
+     var syphonName = "PS5 Capture"
+@@ -335,7 +335,7 @@
+       --search-px N             search radius in full-res pixels (default 96)
+       --strength X              warp strength (default 1.0)
+       --verify on|off           full-step forecast check (default on)
+-      --deadline-ms N           prediction deadline after arrival (default 12)
++      --deadline-ms N           interpolate: in-between shown N ms after arrival (default auto: block 15, vtof 22)
+       --syphon on|off           publish Syphon server (default on)
+       --syphon-generated on|off publish generated frames too (default off)
+       --syphon-name NAME        (default "PS5 Capture")
+--- Player/scratch-hdr/Main.swift.bak-recaudio-2037	2026-11-29 20:37:36
++++ Player/Sources/Main.swift	2026-11-29 20:38:12
+@@ -8,6 +8,7 @@
+     var signals: [DispatchSourceSignal] = []
+     var keyMonitor: Any?
+     var hud: DispatchSourceTimer?
++    var recordAudio: (AVCaptureSession, AnyObject, DispatchQueue)?   // --record's own sound session (kept alive)
+ }
+ 
+ /// Set by the early C signal handler (installed first thing in main) when SIGINT/SIGTERM arrives while the app is
+@@ -94,7 +95,7 @@
+ 
+         fputs("source: \(source.description)\n", stderr)
+         let sink: (Frame) -> Void = { recorder?.append($0); pipeline.ingest($0) }
+-        let audioSink: (AudioChunk) -> Void = { pipeline.ingestAudio($0) }
++        let audioSink: (AudioChunk) -> Void = { recorder?.appendAudio($0); pipeline.ingestAudio($0) }
+         if let ls = source as? LiveSource {
+             // Live capture starts off the main thread: permission prompts and startRunning() can take seconds (or hang), and
+             // the main run loop must stay free for Ctrl-C / SIGTERM and key events. `--seconds` is armed only after start
+@@ -102,6 +103,11 @@
+             DispatchQueue(label: "player.source-start", qos: .userInitiated).async {
+                 do {
+                     try ls.start(video: sink, audio: audioSink)
++                    // --record with --audio off (sound goes to the separate audio helper): the recorder gets its own sound session.
++                    if let recorder, !c.audio {
++                        do { wire.recordAudio = try LiveSource.startAudioOnly(c) { recorder.appendAudio($0) } }
++                        catch { fputs("record: no sound in the recording: \(error)\n", stderr) }
++                    }
+                 } catch {
+                     DispatchQueue.main.async {
+                         fputs("error: \(error)\n", stderr)
+@@ -181,14 +187,17 @@
+ }
+ 
+ 
+-/// --record (lead, 2026-11-29): the raw capture feed to an HEVC .mov at 150 Mbit/s with the frames' own colour tags
+-/// (BT.2020/PQ under --hdr pq), so live gameplay can be replayed offline (--source file) to find and fix artefacts.
+-/// Never blocks capture: frames are dropped (and counted) when the encoder is not ready.
++/// --record (lead, 2026-11-29): the raw capture feed to an HEVC .mov at 50 Mbit/s with the frames' own colour tags
++/// (BT.2020/PQ under --hdr pq) plus the card's sound (AAC 256 kbit/s, same host clock), for posting or for offline
++/// replay (--source file). Never blocks capture: frames are dropped (and counted) when the encoder is not ready.
++/// Closes the file by itself when the disk has under 3 GB free (the Mac's own disk must never fill up).
+ final class InputRecorder: @unchecked Sendable {
+     private let q = DispatchQueue(label: "record", qos: .utility)
+     private let url: URL
+     private var writer: AVAssetWriter?, input: AVAssetWriterInput?, adaptor: AVAssetWriterInputPixelBufferAdaptor?
+-    private var t0 = Double.nan, written = 0, dropped = 0, failed = false
++    private var audioIn: AVAssetWriterInput?
++    private var t0 = Double.nan, written = 0, dropped = 0, failed = false, closed = false
++    private var audioWritten = 0, audioDropped = 0
+ 
+     init?(path: String) {
+         url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+@@ -197,15 +206,36 @@
+ 
+     func append(_ f: Frame) {
+         q.async { [self] in
+-            guard !failed else { return }
++            guard !failed, !closed else { return }
+             if writer == nil && !start(f) { failed = true; return }
+             guard let input, let adaptor, input.isReadyForMoreMediaData else { dropped += 1; return }
+             if t0.isNaN { t0 = f.pts }
+             let t = CMTime(seconds: f.pts - t0, preferredTimescale: 60000)
+             if adaptor.append(f.image, withPresentationTime: t) { written += 1 } else { dropped += 1 }
++            if written > 0, written % 600 == 0, let free = try? url.deletingLastPathComponent()
++                .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
++               free < 3_000_000_000 {
++                fputs("record: under 3 GB free on the disk: closing the file now (game keeps running)\n", stderr)
++                close {}
++            }
+         }
+     }
+ 
++    /// The card's sound (PCM from the capture session), retimed to the video's zero; sound before the first frame is skipped.
++    func appendAudio(_ a: AudioChunk) {
++        q.async { [self] in
++            guard !failed, !closed, let audioIn, !t0.isNaN, a.pts >= t0 else { return }
++            guard audioIn.isReadyForMoreMediaData else { audioDropped += 1; return }
++            var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMTime(seconds: a.pts - t0, preferredTimescale: 48000),
++                                            decodeTimeStamp: .invalid)
++            var out: CMSampleBuffer?
++            guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: a.sample, sampleTimingEntryCount: 1,
++                                                        sampleTimingArray: &timing, sampleBufferOut: &out) == noErr,
++                  let out, audioIn.append(out) else { audioDropped += 1; return }
++            audioWritten += 1
++        }
++    }
++
+     private func start(_ f: Frame) -> Bool {
+         let w = CVPixelBufferGetWidth(f.image), h = CVPixelBufferGetHeight(f.image)
+         let pq = HDR.mode == .pq || HDR.transfer(f.image, f.format) & 3 == 1
+@@ -215,13 +245,17 @@
+             : [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
+         let settings: [String: Any] = [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: w, AVVideoHeightKey: h,
+-                                       AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 150_000_000, AVVideoExpectedSourceFrameRateKey: 60],
++                                       AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 50_000_000, AVVideoExpectedSourceFrameRateKey: 60],
+                                        AVVideoColorPropertiesKey: color]
+         guard let wr = try? AVAssetWriter(outputURL: url, fileType: .mov) else { fputs("record: cannot create \(url.path)\n", stderr); return false }
+         let inp = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+         inp.expectsMediaDataInRealTime = true
+         guard wr.canAdd(inp) else { fputs("record: writer refuses HEVC \(w)x\(h)\n", stderr); return false }
+         wr.add(inp)
++        let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
++                                                                      AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000])
++        ai.expectsMediaDataInRealTime = true
++        if wr.canAdd(ai) { wr.add(ai); audioIn = ai } else { fputs("record: writer refuses AAC audio; video only\n", stderr) }
+         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: inp, sourcePixelBufferAttributes: nil)
+         guard wr.startWriting() else { fputs("record: \(wr.error?.localizedDescription ?? "start failed")\n", stderr); return false }
+         wr.startSession(atSourceTime: .zero)
+@@ -233,14 +267,19 @@
+     /// Called from stop() on main; waits up to 5 s for the file to close.
+     func finish() {
+         let done = DispatchSemaphore(value: 0)
+-        q.async { [self] in
+-            guard let writer, let input else { done.signal(); return }
+-            input.markAsFinished()
+-            writer.finishWriting { [self] in
+-                fputs("record: closed \(url.path): \(written) frames written, \(dropped) dropped, status \(writer.status.rawValue)\n", stderr)
+-                done.signal()
+-            }
+-        }
++        q.async { [self] in close { done.signal() } }
+         _ = done.wait(timeout: .now() + 5)
+     }
++
++    /// On q. Closes the file once; later frames and sound are ignored.
++    private func close(_ then: @escaping () -> Void) {
++        guard !closed, let writer, let input else { then(); return }
++        closed = true
++        input.markAsFinished(); audioIn?.markAsFinished()
++        writer.finishWriting { [self] in
++            fputs("record: closed \(url.path): \(written) frames written, \(dropped) dropped, sound \(audioWritten) chunks "
++                + "(\(audioDropped) dropped), status \(writer.status.rawValue)\(writer.error.map { " \($0)" } ?? "")\n", stderr)
++            then()
++        }
++    }
+ }
+--- Player/scratch-hdr/Video.swift.bak-whip-2044	2026-11-29 20:44:54
++++ Player/Sources/Video.swift	2026-11-29 20:50:50
+@@ -735,3 +735,44 @@
+     }
+ }
+ #endif
++
++
++/// Raw luma (Y plane) samples on a grid, and their mean absolute difference in 8-bit codes (10-bit: top 8 bits).
++/// Used by the quality test and by the live whip detector (Pipeline.whipMAD): a camera whip faster than the block search
++/// reaches shows as a large MAD between the two frames an in-between spans. 4x2 and 8x4 grids agree (ratio 1.004).
++enum LumaGrid {
++    static func grid(_ pb: CVPixelBuffer, rowStep: Int, colStep: Int) -> [UInt8] {
++        guard CVPixelBufferLockBaseAddress(pb, .readOnly) == kCVReturnSuccess, let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return [] }
++        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
++        let w = CVPixelBufferGetWidthOfPlane(pb, 0), h = CVPixelBufferGetHeightOfPlane(pb, 0), bpr = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
++        let n = ((w + colStep - 1) / colStep) * ((h + rowStep - 1) / rowStep)
++        let ten = HDR.isTenBit(CVPixelBufferGetPixelFormatType(pb))   // 10-bit in the high bits of 16-bit words: keep the top 8
++        return [UInt8](unsafeUninitializedCapacity: n) { buf, count in
++            var i = 0
++            for y in stride(from: 0, to: h, by: rowStep) {
++                if ten {
++                    let row = (base + y * bpr).assumingMemoryBound(to: UInt16.self)
++                    for x in stride(from: 0, to: w, by: colStep) { buf[i] = UInt8(row[x] >> 8); i += 1 }
++                } else {
++                    let row = (base + y * bpr).assumingMemoryBound(to: UInt8.self)
++                    for x in stride(from: 0, to: w, by: colStep) { buf[i] = row[x]; i += 1 }
++                }
++            }
++            count = i
++        }
++    }
++
++    static func mad(_ a: [UInt8], _ b: [UInt8]) -> Double {
++        guard a.count == b.count, !a.isEmpty else { return .nan }
++        var s: UInt64 = 0
++        a.withUnsafeBufferPointer { pa in b.withUnsafeBufferPointer { pb in
++            var i = 0
++            while i < pa.count {   // 4096-sample chunks: the UInt32 sum cannot overflow
++                var acc: UInt32 = 0; let e = min(pa.count, i + 4096)
++                while i < e { let d = Int16(pa[i]) - Int16(pb[i]); acc &+= UInt32(d < 0 ? -d : d); i += 1 }
++                s &+= UInt64(acc)
++            }
++        } }
++        return Double(s) / Double(a.count)
++    }
++}
+--- Player/scratch-hdr/Tests.swift.bak-diag-2040	2026-11-29 20:40:45
++++ Player/Sources/Tests.swift	2026-11-29 20:48:00
+@@ -176,6 +176,8 @@
+         var artifact = 0.0   // pixels per million where the prediction is clearly worse than repeating B (smears, blobs, broken hair)
+         var fallback = false
+         var stats = ""
++        var diag = (moving: 0.0, sat: 0.0, changed: 0.0, meanConf: 0.0)   // Motion.lastDiag for this pair (low-res pixels)
++        var madAC42 = 0.0, madAC84 = 0.0   // raw luma MAD between the frames the in-between spans (A,C), 4x2 and 8x4 grids
+         var gain: Double { pred.pooled - rep.pooled }
+         var win: Bool { pred.pooled > rep.pooled }
+         var cls: String { madBC < 1 ? "static" : madBC > 30 ? "cut" : "moving" }
+@@ -246,6 +248,11 @@
+             if c.interp { motion.setInterpolate(true) }
+             let tex = c.interp ? motion.forecastSync(p.a, p.c, alpha: 0.5) : motion.forecastSync(p.a, p.b, alpha: alpha)
+             r.ms = (hostNow() - tf) * 1000
++            r.diag = motion.lastDiag
++            if c.interp {
++                r.madAC42 = LumaGrid.mad(LumaGrid.grid(p.a.image, rowStep: 4, colStep: 2), LumaGrid.grid(p.c.image, rowStep: 4, colStep: 2))
++                r.madAC84 = LumaGrid.mad(LumaGrid.grid(p.a.image, rowStep: 8, colStep: 4), LumaGrid.grid(p.c.image, rowStep: 8, colStep: 4))
++            }
+             let delta = motion.stats.compactMap { k, v -> (String, Int)? in v > (before[k] ?? 0) ? (k, v - (before[k] ?? 0)) : nil }.sorted { $0.0 < $1.0 }
+             for (k, v) in delta { fbTotal[k, default: 0] += v }
+             r.stats = delta.map { "\($0.0)=\($0.1)" }.joined(separator: ";")
+@@ -280,11 +287,12 @@
+         // CSV, one row per pair.
+         var csv = "pair,idA,idB,idC,tB_s,madBC,class,forecast_ms,fallback,fallback_reasons,"
+             + "rep_psnr_r,rep_psnr_g,rep_psnr_b,rep_psnr_rgb,rep_ssim,rep_hudBL,rep_hudTR,"
+-            + "pred_psnr_r,pred_psnr_g,pred_psnr_b,pred_psnr_rgb,pred_ssim,pred_hudBL,pred_hudTR,gain_db,win\n"
++            + "pred_psnr_r,pred_psnr_g,pred_psnr_b,pred_psnr_rgb,pred_ssim,pred_hudBL,pred_hudTR,gain_db,win,"
++            + "artifact_ppm,moving,sat,changed,meanconf,mad_ac42,mad_ac84\n"
+         for r in rows {
+             csv += "\(r.idx),\(r.ids.0),\(r.ids.1),\(r.ids.2),\(fmt(r.tB, 4)),\(fmt(r.madBC, 3)),\(r.cls),\(fmt(r.ms, 2)),\(r.fallback ? 1 : 0),\(r.stats),"
+             for s in [r.rep, r.pred] { csv += "\(fmt(s.psnr[0], 3)),\(fmt(s.psnr[1], 3)),\(fmt(s.psnr[2], 3)),\(fmt(s.pooled, 3)),\(fmt(s.ssim, 5)),\(fmt(s.hud[0], 3)),\(fmt(s.hud[1], 3)),"  }
+-            csv += "\(fmt(r.gain, 3)),\(r.win ? 1 : 0)\n"
++            csv += "\(fmt(r.gain, 3)),\(r.win ? 1 : 0),\(fmt(r.artifact, 0)),\(Int(r.diag.moving)),\(Int(r.diag.sat)),\(Int(r.diag.changed)),\(fmt(r.diag.meanConf, 4)),\(fmt(r.madAC42, 3)),\(fmt(r.madAC84, 3))\n"
+         }
+         try csv.write(toFile: "\(dir)/pairs.csv", atomically: true, encoding: .utf8)
+ 
+@@ -1232,29 +1240,11 @@
+         return nil
+     }
+ 
+-    /// Luma samples on a rowStep x colStep grid (copy).
+-    static func grid(_ pb: CVPixelBuffer, rowStep: Int, colStep: Int) -> [UInt8] {
+-        guard CVPixelBufferLockBaseAddress(pb, .readOnly) == kCVReturnSuccess, let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return [] }
+-        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+-        let w = CVPixelBufferGetWidthOfPlane(pb, 0), h = CVPixelBufferGetHeightOfPlane(pb, 0), bpr = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+-        var out = [UInt8](); out.reserveCapacity((w / colStep + 1) * (h / rowStep + 1))
+-        if HDR.isTenBit(CVPixelBufferGetPixelFormatType(pb)) {   // 10-bit in the high bits of 16-bit words: keep the top 8
+-            let p = base.assumingMemoryBound(to: UInt16.self), stride16 = bpr / 2
+-            for y in stride(from: 0, to: h, by: rowStep) { for x in stride(from: 0, to: w, by: colStep) { out.append(UInt8(p[y * stride16 + x] >> 8)) } }
+-            return out
+-        }
+-        let p = base.assumingMemoryBound(to: UInt8.self)
+-        for y in stride(from: 0, to: h, by: rowStep) { for x in stride(from: 0, to: w, by: colStep) { out.append(p[y * bpr + x]) } }
+-        return out
+-    }
++    /// Luma samples on a rowStep x colStep grid (copy). Same code as the live whip detector.
++    static func grid(_ pb: CVPixelBuffer, rowStep: Int, colStep: Int) -> [UInt8] { LumaGrid.grid(pb, rowStep: rowStep, colStep: colStep) }
+     static func signature(_ pb: CVPixelBuffer) -> [UInt8] { grid(pb, rowStep: 8, colStep: 8) }
+ 
+-    static func mad(_ a: [UInt8], _ b: [UInt8]) -> Double {
+-        guard a.count == b.count, !a.isEmpty else { return .nan }
+-        var s = 0
+-        for i in 0..<a.count { s += abs(Int(a[i]) - Int(b[i])) }
+-        return Double(s) / Double(a.count)
+-    }
++    static func mad(_ a: [UInt8], _ b: [UInt8]) -> Double { LumaGrid.mad(a, b) }
+ }
+ 
+ // MARK: - ffmpeg video export

@@ -1,0 +1,181 @@
+--- Player/scratch-hdr/Motion.swift.bak-pick-1649	2026-11-30 16:49:03
++++ Player/Sources/Motion.swift	2026-11-30 17:20:33
+@@ -55,6 +55,8 @@
+   float hdrPeak, hdrWhite;
+   float pix0, pix1;                 // edge check: luma mismatch (8-bit codes) between B at the source and A one step back -> keep B
+   uint interpolate;
++  uint pick;                        // interpolate: warp with the per-pixel picked vector (pick_vec) instead of the block field
++  float pickLam;                    // pick_vec tie-break toward the advected vector (SDR luma codes per low-res px)
+ };
+ constexpr sampler lin(coord::normalized, address::clamp_to_edge, filter::linear);
+ inline float hdrLuma(float raw, constant P& p) {
+@@ -307,6 +309,37 @@
+     if (l > bl) { bl = l; best = v; }
+   }
+   out.write(float4(best, 0, 0), gid);
++}
++
++// ---- interpolate, per slot, per LOW-RES pixel (2026-11-30, live: white see-through patches at hair/edges, wobbling belly).
++// One block vector covers 48x48 output px and is blended bilinearly across blocks, so a head, its hair and the sky behind it share a
++// vector. Here every low-res pixel q picks, among the advected vector at q, zero and the 3x3 neighbouring block vectors, the one whose
++// two endpoints agree best: A(q + t d) ~ B(q - (1-t) d) over a 3x3 patch. Tie-break toward the advected vector keeps flat areas still.
++// out = (d, match error in SDR luma codes, 0).
++kernel void pick_vec(texture2d<float> A [[texture(0)]], texture2d<float> B [[texture(1)]], texture2d<float, access::read> F [[texture(2)]],
++                     texture2d<float> Fs [[texture(3)]], texture2d<float, access::write> out [[texture(4)]],
++                     constant P& p [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
++  if (gid.x >= p.lowW || gid.y >= p.lowH) return;
++  float2 lowSz = float2(p.lowW, p.lowH), pc = float2(gid) + 0.5, cell = lowSz / float2(p.gridW, p.gridH);
++  float t = p.alpha;
++  int2 g0 = int2(pc / cell);
++  float2 prior = Fs.sample(lin, pc / lowSz).xy;
++  float bestC = 1e30, bestE = 1e30; float2 bestD = prior;
++  for (int k = -2; k < 9; k++) {
++    float2 d = k == -2 ? prior : float2(0.0);
++    if (k >= 0) d = F.read(uint2(clamp(g0 + int2(k % 3 - 1, k / 3 - 1), int2(0), int2(p.gridW - 1, p.gridH - 1)))).xy;
++    float2 pa = pc + t * d, pb = pc - (1.0 - t) * d;
++    float e = 0;
++    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
++      float2 o = float2(i, j);
++      e += abs(A.sample(lin, (pa + o) / lowSz).r - B.sample(lin, (pb + o) / lowSz).r);
++    }
++    e *= 255.0 / 9.0;
++    float c = e + p.pickLam * length(d - prior);
++    if (c < bestC) { bestC = c; bestE = e; bestD = d; }
++    if (k == -2 && e < 3.0) break;   // advected vector already matches (most of a frame): no search, keeps the cost near 1 ms
++  }
++  out.write(float4(bestD, bestE, 0.0), gid);
+ }
+ 
+ // ---- colour: ONE function for real and predicted pictures (verbatim math of syphon_spike's fragment shader) --------------------
+@@ -375,7 +408,7 @@
+ kernel void warp_interpolate(texture2d<float> B [[texture(0)]], texture2d<float> BC [[texture(1)]], texture2d<float> F [[texture(2)]],
+                              texture2d<float> conf [[texture(3)]], texture2d<uint, access::read> S [[texture(4)]],
+                              texture2d<float, access::write> outT [[texture(5)]], texture2d<float> Fb [[texture(6)]],
+-                             texture2d<float> A [[texture(7)]], texture2d<float> AC [[texture(8)]],
++                             texture2d<float> A [[texture(7)]], texture2d<float> AC [[texture(8)]], texture2d<float> PV [[texture(9)]],
+                              constant P& p [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+   if (gid.x >= p.fullW || gid.y >= p.fullH) return;
+   float2 uv = (float2(gid) + 0.5) / float2(p.fullW, p.fullH);
+@@ -385,7 +418,8 @@
+   if (t > 0.0 && (t >= 1.0 || S.read(gid).r >= p.ageNeed)) {
+     w = 1.0;
+   } else if (t > 0.0) {
+-    float2 d = F.sample(lin, uv).xy;
++    // pick: the vector picked for THIS low-res pixel at the slot time (sharp object edges) instead of the bilinear block field
++    float2 d = p.pick == 1u ? PV.sample(lin, uv).xy : F.sample(lin, uv).xy;
+     if (any(d != 0.0)) {
+       float2 step = d / float2(p.lowW, p.lowH);
+       float2 bp = uv - (1.0 - t) * step;
+@@ -488,6 +522,8 @@
+     var transfer: UInt32 = 0, hdrPeak: Float = 1000, hdrWhite: Float = 203
+     var pix0: Float = 1e9, pix1: Float = 2e9                                   // edge check off unless encodeWarp sets it
+     var interpolate: UInt32 = 0
++    var pick: UInt32 = 0
++    var pickLam: Float = 1
+ }
+ 
+ // MARK: - Source frame wrapper
+@@ -742,6 +778,8 @@
+     private var curAgeNeed: UInt32 = 255      // frozen threshold for the warps of the current pair (255 = nothing frozen yet)
+     private let predField: MTLTexture, refField: MTLTexture, penTex: MTLTexture
+     private let baseField: MTLTexture, slotField: MTLTexture   // low-res px units: scaled+clamped engine field / per-slot advected field
++    private let pixField: MTLTexture                            // interpolate + pick: per low-res pixel (d, match error) at the slot time
++    private var lastSliceA = 0, lastSliceB = 0                  // ring slices of the last analysed pair (pick_vec reads them)
+     private let rawField: MTLTexture
+     private let gridW: Int, gridH: Int
+     private let fieldSx: Float, fieldSy: Float
+@@ -814,6 +852,7 @@
+         }
+         predField = try tex(.rg16Float, gridW, gridH); refField = try tex(.rg16Float, gridW, gridH); penTex = try tex(.r8Unorm, gridW, gridH)
+         baseField = try tex(.rg16Float, gridW, gridH); slotField = try tex(.rg16Float, gridW, gridH)
++        pixField = try tex(.rgba16Float, lw, lh)
+         try buildPipelines(srcW: c.format.spec?.w ?? 3840)
+         if let s = c.format.spec { try? makePool(width: s.w, height: s.h) }
+     }
+@@ -886,7 +925,7 @@
+         let lib = try GPU.shared.library(source: motionShaderSource.replacingOccurrences(of: "__SR__", with: "\(r)"))
+         var m: [String: MTLComputePipelineState] = [:]
+         for n in ["down_yuv", "down_bgra", "luma_to_rgha", "block_match", "block_refine", "field_pred", "field_clean", "resid_conf", "age_update", "field_advect", "warp",
+-                  "warp_interpolate", "convert_plain", "forecast_low", "verify_sum"] {
++                  "warp_interpolate", "convert_plain", "forecast_low", "verify_sum", "pick_vec"] {
+             guard let f = lib.makeFunction(name: n) else { throw PlayerError.gpu("Motion: shader function \(n) missing") }
+             do { m[n] = try dev.makeComputePipelineState(function: f) } catch { throw PlayerError.gpu("Motion: pipeline \(n): \(error)") }
+         }
+@@ -987,6 +1026,7 @@
+         if needA { encodeDown(e, ftA, slice: sliceA, base: base) }
+         if needB { encodeDown(e, ftB, slice: sliceB, base: base) }
+         base.sliceA = UInt32(sliceA); base.sliceB = UInt32(sliceB)
++        lastSliceA = sliceA; lastSliceB = sliceB
+         let stat = nextStat()
+         // motion A -> B
+         if let v = vt {
+@@ -1038,6 +1078,10 @@
+         return Analysis(cb: cb, stat: stat, newSlices: created)
+     }
+ 
++    /// Interpolation per-pixel vector pick (pick_vec), on by default. PS5_PICK=0 turns it off (block field as before); PS5_PICKP=lambda.
++    static let pickOn = ProcessInfo.processInfo.environment["PS5_PICK"] != "0"
++    static let pickLam = Float(ProcessInfo.processInfo.environment["PS5_PICKP"] ?? "") ?? 1
++
+     /// Edge-check thresholds in 8-bit luma codes (smoothstep from .0 to .1). PS5_EDGE="a,b" overrides for tuning runs.
+     static let edgeT: (Float, Float) = {
+         let v = (ProcessInfo.processInfo.environment["PS5_EDGE"] ?? "").split(separator: ",").compactMap { Float($0) }
+@@ -1053,11 +1097,19 @@
+         if !interpolate || (alpha > 0 && alpha < 1) {
+             e.setTexture(baseField, index: 0); e.setTexture(slotField, index: 1); e.setTexture(confTex, index: 2)
+             dispatch(e, "field_advect", gridW, gridH)
++        }
++        let pick = interpolate && Motion.pickOn && alpha > 0 && alpha < 1 && vt == nil
++        if pick {
++            m.pick = 1; m.pickLam = Motion.pickLam
++            setP(e, m)
++            e.setTexture(ringView[lastSliceA], index: 0); e.setTexture(ringView[lastSliceB], index: 1); e.setTexture(baseField, index: 2)
++            e.setTexture(slotField, index: 3); e.setTexture(pixField, index: 4)
++            dispatch(e, "pick_vec", lw, lh)
+         }
+         e.setTexture(ft.t0, index: 0); e.setTexture(ft.t1, index: 1); e.setTexture(slotField, index: 2); e.setTexture(confTex, index: 3)
+         e.setTexture(ageTex[ageCur], index: 4); e.setTexture(target, index: 5); e.setTexture(baseField, index: 6)
+         e.setTexture(ftA.t0, index: 7)
+-        if interpolate { e.setTexture(ftA.t1, index: 8) }
++        if interpolate { e.setTexture(ftA.t1, index: 8); e.setTexture(pixField, index: 9) }
+         dispatch(e, interpolate ? "warp_interpolate" : "warp", ft.width, ft.height)
+         e.endEncoding()
+     }
+--- Player/scratch-hdr/Tests.swift.bak-pick-1649	2026-11-30 16:49:03
++++ Player/Sources/Tests.swift	2026-11-30 16:55:30
+@@ -336,15 +336,21 @@
+         var picks: [(String, Row)] = [("typical", pool[pool.count / 2])]
+         for (i, r) in byGain.prefix(5).enumerated() { picks.append(("worst\(i + 1)", r)) }
+         for (i, r) in rows.sorted(by: { $0.artifact > $1.artifact }).prefix(3).enumerated() { picks.append(("smear\(i + 1)", r)) }   // most artifact pixels
++        // PS5_PAIRS="12,80": also export these pairs (A/B runs compare the same pairs)
++        for k in (ProcessInfo.processInfo.environment["PS5_PAIRS"] ?? "").split(separator: ",").compactMap({ Int($0) }) {
++            if let r = rows.first(where: { $0.idx == k }) { picks.append(("pick", r)) }
++        }
+         let wanted = Dictionary(picks.map { ($0.1.idx, $0.0) }, uniquingKeysWith: { a, _ in a })
+         let lastIdx = wanted.keys.max() ?? 0
+         var pngs = 0
+         _ = try forEachPair(path: path, truth: truth, interp: c.interp, maxSeconds: c.seconds, isNew: isNew) { p in
+             if let tag = wanted[p.index], let row = rows.first(where: { $0.idx == p.index }) {
+                 if c.interp {   // in-between of A and C at 0.5 against the real B; repeat = A (same as the score)
++                    // PS5_ONESTEP=1: the live case instead, in-between of consecutive A and B (panels: A | in-between | B; dB values are not for this)
++                    let one = ProcessInfo.processInfo.environment["PS5_ONESTEP"] == "1"
+                     let aI = try conv.image(for: p.a)
+-                    if let tex = motion.forecastSync(p.a, p.c, alpha: 0.5) { try rb.read(tex, into: pred.buf) } else { memcpy(pred.p, aI.p, w * h * 4) }
+-                    try exportCrops(tag: tag, row: row, alpha: 0.5, repeatImg: aI, predicted: pred, real: conv.image(for: p.b), hud: hud, dir: dir, count: &pngs)
++                    if let tex = motion.forecastSync(p.a, one ? p.b : p.c, alpha: 0.5) { try rb.read(tex, into: pred.buf) } else { memcpy(pred.p, aI.p, w * h * 4) }
++                    try exportCrops(tag: one ? tag + "_1step" : tag, row: row, alpha: 0.5, repeatImg: aI, predicted: pred, real: conv.image(for: p.b), hud: hud, dir: dir, count: &pngs)
+                 } else {
+                     let bI = try conv.image(for: p.b)
+                     if let tex = motion.forecastSync(p.a, p.b, alpha: alpha) { try rb.read(tex, into: pred.buf) } else { memcpy(pred.p, bI.p, w * h * 4) }
+@@ -392,7 +398,10 @@
+                                     hud: [TRect], dir: String, count: inout Int) throws {
+         let w = real.w, h = real.h
+         let cw = min(960, w), ch = min(540, h)
+-        let regions: [(String, TRect)] = [("center", TRect(x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch)), ("hud_bl", hud[0]), ("hud_tr", hud[1])]
++        var regions: [(String, TRect)] = [("center", TRect(x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch)), ("hud_bl", hud[0]), ("hud_tr", hud[1])]
++        // PS5_CROP="x,y,w,h": one more 1:1 region (e.g. around the character)
++        let cr = (ProcessInfo.processInfo.environment["PS5_CROP"] ?? "").split(separator: ",").compactMap { Int($0) }
++        if cr.count == 4, cr[0] >= 0, cr[1] >= 0, cr[2] > 0, cr[3] > 0, cr[0] + cr[2] <= w, cr[1] + cr[3] <= h { regions.append(("crop", TRect(x: cr[0], y: cr[1], w: cr[2], h: cr[3]))) }
+         let titles = [String(format: "REPEAT B   %.2f dB", row.rep.pooled), String(format: "PREDICTED alpha %.1f   %.2f dB", alpha, row.pred.pooled), "REAL"]
+         for (rname, r) in regions {
+             let gap = 6, band = 30

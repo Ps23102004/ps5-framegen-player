@@ -1,0 +1,113 @@
+--- ../Player/scratch-hdr/Types.swift.bak-edr-1201	2026-12-01 15:05:47
++++ ../Player/Sources/Types.swift	2026-12-01 15:05:47
+@@ -104,6 +104,7 @@
+     case toggleGen, setFactor(Int), strength(Double), toggleHUD, toggleSync, realOnly, audioTrim(Double), quit
+     case snapshot   // P: save the next 6 on-screen pictures as PNG (diagnostics)
+     case toggleInterp   // I: interpolation (true in-between of two real frames, +1 frame latency) vs prediction
++    case cycleEDR       // B: --hdr-display brightness mapping (Presenter.edrPresets), to match the console's direct HDR picture by eye
+     // strength: delta on warp strength. audioTrim: delta in ms, positive = play audio later.
+ }
+ 
+--- ../Player/scratch-hdr/Main.swift.bak-edr-1201	2026-12-01 15:05:47
++++ ../Player/Sources/Main.swift	2026-12-01 15:05:47
+@@ -180,6 +180,7 @@
+         case "r": return .realOnly
+         case "p": return .snapshot
+         case "i": return .toggleInterp
++        case "b": return .cycleEDR
+         case "a": return .audioTrim(big ? 10 : 1)
+         case "z": return .audioTrim(big ? -10 : -1)
+         default: return nil
+--- ../Player/scratch-hdr/Pipeline.swift.bak-edr-1201	2026-12-01 15:05:47
++++ ../Player/Sources/Pipeline.swift	2026-12-01 15:05:47
+@@ -421,7 +421,7 @@
+             case .strength(let d): strength = min(2, max(0, strength + d))
+             case .realOnly: genOn = false; restoreReal()
+             case .toggleSync: presenter.apply(a); latHUD = MedianRing(240); hudNoPT = st.noPresentedTime   // new window per sync mode
+-            case .toggleHUD: presenter.apply(a)
++            case .toggleHUD, .cycleEDR: presenter.apply(a)
+             case .audioTrim(let ms): trimMs += ms; audio?.trim(ms / 1000)
+             case .snapshot: snap.arm(6, dir: c.out)
+             case .toggleInterp: interpOn.toggle(); motion.setInterpolate(interpOn)
+@@ -966,7 +966,7 @@
+             let hz = presenter.measuredRefresh > 0 ? 1 / presenter.measuredRefresh : 0
+             let top = String(format: "CARD %dx%d at %.0f Hz | GAME %.1f fps | SHOWN %.0f fps (%@ evenly paced) | SCREEN %.0f Hz %@ | %@\n",
+                              srcW, srcH, rates.cap, rates.game, rates.screen, rates.even.isNaN ? "--" : String(format: "%.0f%%", rates.even), hz,
+-                             HDR.display ? "HDR" : "SDR", interpOn ? "INTERPOLATE (I)" : "PREDICT (I)")
++                             HDR.display ? "HDR " + presenter.edrLabel : "SDR", interpOn ? "INTERPOLATE (I)" : "PREDICT (I)")
+             let miss = st.missLate + st.missNotReady + st.missNoTimer + st.notPresented
+             let l = "real \(st.realShown) pred \(st.predShown)/\(sub) misses \(miss) holds \(st.motionHold) " +
+                 "no presentedTime \(st.noPresentedTime - hudNoPT) retired \(presenter.resetRetirements) gpu fail \(presenter.gpuFailures) " +
+--- ../Player/scratch-hdr/Presenter.swift.bak-edr-1201	2026-12-01 15:05:47
++++ ../Player/Sources/Presenter.swift	2026-12-01 15:48:57
+@@ -241,6 +241,17 @@
+         }
+         drop(discarded, "invalidated")
+     }
++
++    /// --hdr-display brightness mapping (CAEDRMetadata). nil = PQ values as captured (macOS default: clip above the
++    /// display's headroom). hdr10(scale: N) = N nits of game light map to the Mac's SDR white, highlights up to 1000 nits
++    /// tone mapped into the headroom instead of clipped. Bigger N = darker mid-tones. PS5_EDR=0...3 picks the start preset.
++    nonisolated(unsafe) static let edrPresets: [(label: String, meta: CAEDRMetadata?)] = [
++        ("raw", nil),
++        ("w100", .hdr10(minLuminance: 0.005, maxLuminance: 1000, opticalOutputScale: 100)),
++        ("w150", .hdr10(minLuminance: 0.005, maxLuminance: 1000, opticalOutputScale: 150)),
++        ("w203", .hdr10(minLuminance: 0.005, maxLuminance: 1000, opticalOutputScale: 203)),
++    ]
++    var edrLabel: String { display.map { Self.edrPresets[$0.edrIndex].label } ?? "" }
+ 
+     func setHUDText(_ s: String) {
+         mailbox.withLock { $0.hudText = s }
+@@ -250,6 +261,11 @@
+         switch a {
+         case .toggleHUD:
+             mailbox.withLock { $0.hudEnabled.toggle() }
++        case .cycleEDR:
++            guard let display, hdrScreen else { return }
++            work.async { [self] in   // the work queue owns `layer` (replaceDrawablePool runs here too), as for toggleSync
++                if !mailbox.withLock({ $0.stopped }) { display.setEDR((display.edrIndex + 1) % Self.edrPresets.count) }
++            }
+         case .toggleSync:
+             guard let display else { return }
+             work.async { [self] in
+@@ -713,6 +729,7 @@
+ 
+     // After initialization, only the present queue accesses this reference.
+     private(set) var layer: CAMetalLayer
++    private(set) var edrIndex = 0
+     let meter: RefreshMeter
+     private let id: CGDirectDisplayID
+     private let restoreMode: CGDisplayMode?
+@@ -786,6 +803,10 @@
+                   + " (1.0 = macOS has the display in SDR: turn on High Dynamic Range in System Settings > Displays)")
+         }
+         layer = backing
++        if hdrScreen, let n = Int(ProcessInfo.processInfo.environment["PS5_EDR"] ?? ""), Presenter.edrPresets.indices.contains(n) {
++            backing.edrMetadata = Presenter.edrPresets[n].meta; edrIndex = n
++            print("Presenter: HDR screen mapping \(Presenter.edrPresets[n].label) (PS5_EDR=\(n))")
++        }
+         let window = PresentWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+         self.window = window
+         window.isReleasedWhenClosed = false
+@@ -829,6 +850,13 @@
+         layer.contentsScale = scale
+         layer.drawableSize = size
+         return layer
++    }
++
++    /// Work queue (owner of `layer`). Applies to the current layer and to replacements (replaceDrawablePool copies edrMetadata).
++    func setEDR(_ i: Int) {
++        edrIndex = i
++        layer.edrMetadata = Presenter.edrPresets[i].meta
++        fputs("HDR screen mapping: \(Presenter.edrPresets[i].label)\n", stderr)
+     }
+ 
+     func replaceDrawablePool() -> CAMetalLayer {
+@@ -836,6 +864,7 @@
+                                          drawables: layer.maximumDrawableCount, colorSpace: layer.colorspace,
+                                          scale: layer.contentsScale, size: layer.drawableSize,
+                                          hdr: layer.wantsExtendedDynamicRangeContent)
++        replacement.edrMetadata = layer.edrMetadata
+         layer = replacement
+         return replacement
+     }

@@ -1,0 +1,106 @@
+--- /private/tmp/claude-501/-Users-parthsingh-Developer-ps5-framegen/3f708158-9848-4558-93cf-a5ad4e28de33/scratchpad/present_probe.swift.round1	2026-11-28 09:49:36
++++ research/probes/present_probe.swift	2026-11-28 09:50:09
+@@ -25,12 +25,13 @@
+ //   --drain-ms X      (default 0 = off) only --mode vsync: when nextDrawable() blocks longer than X ms, this tick's drawable is returned unpresented (outcome "skipped")
+ //                     so a queued frame drains; at most once per second. Counted as drains= in the housekeeping and G1 RESULT lines.
+ //   --colorspace      srgb (default) | p3 (Display P3) | none (layer.colorspace = nil). Every mode; printed in the config: line.
+-//   --screen S        (default: the built-in / main screen as before) use the NSScreen whose localizedName contains S (case-insensitive) for the full-screen window,
++//   --screen S        (default: the built-in, else main screen, resolved once) use the NSScreen whose localizedName contains S (case-insensitive) for the full-screen window,
+ //                     the CADisplayLink (screen.displayLink), the drawable size, the locked-screen guard and --display-mode. No match: FATAL with the list of screens.
+ //   --display-mode    keep (default) leaves the display alone. native120 / native5994 switch the built-in display to its 3456x2234 mode at 120 / 59.94 Hz
+ //                     for this process only (CGCompleteDisplayConfiguration .forAppOnly) and print the mode read back; on failure "DISPLAY MODE NOT APPLIED: <reason>".
+-//                     hz:<rate> (e.g. hz:59.94, hz:60, hz:120, hz:144) does the same on the selected screen: a mode with that refresh (+-0.01 Hz) at the screen's
+-//                     current pixel size if it has one, else at its largest pixel size.
++//                     hz:<rate> (e.g. hz:59.94, hz:60, hz:120, hz:144) does the same on the selected screen: a desktop-usable mode with that refresh (+-0.01 Hz) and
++//                     exactly the current point AND pixel size (no resolution or scale change). No such mode, an unreadable (0 = unknown) rate or a failed read-back
++//                     of point size, pixel size and rate: FATAL before any measuring.
+ //                     (list = print every mode of the selected screen and exit; changes nothing.)
+ //   --slots-csv path  (needs --source counter) one row per display-link callback: slot,target_time,callback_time,outcome,content_id,gpu_start,gpu_end,presented_time
+ //                     outcome = shown | held | skipped (the position's draw failed). Buffered, written at exit.
+@@ -618,7 +619,7 @@
+     return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
+ }
+ func screenID(_ s: NSScreen) -> CGDirectDisplayID? { (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+-/// The display everything uses: --screen S = the NSScreen whose localizedName contains S (case-insensitive); default = built-in, else main (as before).
++/// The display everything uses, resolved once: --screen S = the NSScreen whose localizedName contains S (case-insensitive); default = built-in, else main.
+ let selID: CGDirectDisplayID = {
+     if screenArg.isEmpty { return builtinDisplayID() ?? CGMainDisplayID() }
+     if let s = NSScreen.screens.first(where: { $0.localizedName.localizedCaseInsensitiveContains(screenArg) }), let id = screenID(s) { return id }
+@@ -632,8 +633,11 @@
+     let id = selID
+     let curMode = CGDisplayCopyDisplayMode(id)
+     let cur = curMode.map(modeText) ?? "unknown"
++    var switched = false                       // set once CGCompleteDisplayConfiguration succeeded: the display may no longer be in `cur`
+     func fail(_ why: String) -> String {
+         print("DISPLAY MODE NOT APPLIED: \(why)")
++        // An explicit hz:<rate> run never measures at an unverified rate: stop here (an app-only switch reverts when this process exits).
++        if hzTarget != nil { die("--display-mode \(which) not verified: \(why); " + (switched ? "the display may be in a different mode now (app-only, reverts at exit)" : "display left in \(cur)")) }
+         return "NOT APPLIED (\(why)); running in the current mode \(cur)"
+     }
+     if which == "keep" { return "keep: current mode \(cur)" }
+@@ -646,16 +650,12 @@
+         return "list"
+     }
+     let want: Double, cands: [CGDisplayMode], offers: String
+-    if let hz = hzTarget {                     // hz:<rate>: current pixel size if offered at that rate, else the largest pixel size offered at that rate
++    if let hz = hzTarget {                     // hz:<rate>: same point AND pixel size as now, desktop-usable only; refreshRate 0 = unknown never matches
+         want = hz
+-        let atHz = all.filter { abs($0.refreshRate - hz) <= 0.01 }
+-        let curW = curMode?.pixelWidth ?? 0, curH = curMode?.pixelHeight ?? 0
+-        func area(_ m: CGDisplayMode) -> Int { m.pixelWidth * m.pixelHeight }
+-        let pick: CGDisplayMode? = atHz.first { $0.pixelWidth == curW && $0.pixelHeight == curH } ?? atHz.max { area($0) < area($1) }
+-        let pw = pick?.pixelWidth ?? 0, ph = pick?.pixelHeight ?? 0
+-        cands = atHz.filter { $0.pixelWidth == pw && $0.pixelHeight == ph }
+-        let texts: [String] = all.map { String(format: "%dx%d px %.3f Hz", $0.pixelWidth, $0.pixelHeight, $0.refreshRate) }
+-        offers = Set(texts).sorted().joined(separator: "; ")
++        guard let cm = curMode else { return fail("the current mode cannot be read") }
++        let same = all.filter { $0.width == cm.width && $0.height == cm.height && $0.pixelWidth == cm.pixelWidth && $0.pixelHeight == cm.pixelHeight }
++        cands = same.filter { abs($0.refreshRate - hz) <= 0.01 && $0.isUsableForDesktopGUI() }
++        offers = same.map(modeText).joined(separator: "; ")
+     } else {
+         guard CGDisplayIsBuiltin(id) != 0 else { return fail("no built-in display is active") }
+         let native = all.filter { $0.pixelWidth == 3456 && $0.pixelHeight == 2234 }
+@@ -663,9 +663,9 @@
+         cands = native.filter { abs($0.refreshRate - want) <= 0.01 }
+         offers = native.map(modeText).joined(separator: "; ")
+     }
+-    // Prefer the HiDPI mode (e.g. 1728x1117 pt at 2x) over a 1x mode with the same pixel size; hz: then prefers any desktop-usable mode.
+-    guard let mode = cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? (hzTarget != nil ? cands.first(where: { $0.isUsableForDesktopGUI() }) : nil) ?? cands.first else {
+-        return fail((hzTarget != nil ? "no mode at \(want) Hz; " : "no 3456x2234 px mode at \(want) Hz; ") + "the display offers: " + offers)
++    // Prefer the HiDPI mode (e.g. 1728x1117 pt at 2x) over a 1x mode with the same pixel size.
++    guard let mode = hzTarget != nil ? cands.first : (cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? cands.first) else {
++        return fail((hzTarget != nil ? "no desktop-usable mode at \(want) Hz with the current point and pixel size (refreshRate 0 = unknown, never matched)" : "no 3456x2234 px mode at \(want) Hz") + "; the display offers" + (hzTarget != nil ? " at that size: " : ": ") + offers)
+     }
+     var cfg: CGDisplayConfigRef?
+     let b = CGBeginDisplayConfiguration(&cfg)
+@@ -674,13 +674,15 @@
+     guard c == .success else { CGCancelDisplayConfiguration(cfg); return fail("CGConfigureDisplayWithDisplayMode error \(c.rawValue)") }
+     let d = CGCompleteDisplayConfiguration(cfg, .forAppOnly)
+     guard d == .success else { return fail("CGCompleteDisplayConfiguration error \(d.rawValue)") }
++    switched = true
+     RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.5))   // let AppKit's screen list follow the change before the window is made
+     guard let now = CGDisplayCopyDisplayMode(id) else { return fail("CGDisplayCopyDisplayMode returned nil after the change") }
+     let applied = modeText(now)
+     print("display mode requested: \(modeText(mode))")
+     print("display mode applied (read back): \(applied)")
+-    if now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || abs(now.refreshRate - want) > 0.01 {
+-        return fail("read-back mode is \(applied), not \(mode.pixelWidth)x\(mode.pixelHeight) at \(want) Hz")
++    let sizeOff = now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || (hzTarget != nil && (now.width != mode.width || now.height != mode.height))
++    if sizeOff || abs(now.refreshRate - want) > 0.01 {
++        return fail("read-back mode is \(applied) (refresh 0 = unknown), not \(mode.width)x\(mode.height) pt, \(mode.pixelWidth)x\(mode.pixelHeight) px at \(want) Hz")
+     }
+     return "\(which): \(applied) (was \(cur))"
+ }
+@@ -694,9 +696,9 @@
+ let displayModeNote = applyDisplayMode(displayModeArg)
+ if displayModeArg == "list" { exit(0) }
+ 
+-var chosenScreen = NSScreen.main
+-if !screenArg.isEmpty || displayModeArg != "keep", let s = NSScreen.screens.first(where: { screenID($0) == selID }) { chosenScreen = s }   // looked up again: the mode switch can replace the NSScreen
+-guard let screen = chosenScreen else { die("no screen") }
++// One display ID (selID) serves the guard, the mode read/switch, the window, the drawable and the display link. Looked up again here because a mode switch can
++// replace the NSScreen; no fallback to the main screen.
++guard let screen = NSScreen.screens.first(where: { screenID($0) == selID }) else { die("no NSScreen for display \(selID) after the mode change; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", ")) }
+ let screenName = screen.localizedName
+ let screenMode = CGDisplayCopyDisplayMode(screenID(screen) ?? selID)
+ let screenInfo = String(format: "name=%@ displayID=%u pixels=%dx%d refresh=%.3f Hz", screenName, screenID(screen) ?? selID, screenMode?.pixelWidth ?? 0, screenMode?.pixelHeight ?? 0, screenMode?.refreshRate ?? 0)

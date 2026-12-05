@@ -1,0 +1,10 @@
+Player/out/
+Player/build/
+Player/helper/
+Player/scratch-*/
+testclips/
+vendor/
+*.mov
+*.mp4
+*.csv
+.DS_Store

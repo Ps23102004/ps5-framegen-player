@@ -1,0 +1,43 @@
+quality test: clip /Users/parthsingh/Developer/ps5-framegen/Player/out/live/segs/rec1_140_4k60.mov
+  3840x2160 nominal 60.000 fps, 15.05 s; output /Users/parthsingh/Developer/ps5-framegen/Player/out/quality/rec1_140_4k60-20261129-204915
+  mode FULL-STEP: consecutive distinct frames (A,B,C): alpha 1 prediction from (A,B) is scored against real C
+  cadence: 900 decoded frames, 450 distinct (MAD noise floor 0.0008, threshold 0.3791; gaps between distinct frames in 1/60 s slots -> count: 2:448 3:1)
+  WARNING: video export skipped (needs ffmpeg and a 1920x1080 or 3840x2160 clip)
+  decoded 900 frames, 448 pairs offered, 448 scored, 0 engine failures (nil without a fallback_* stat), 110 whole-frame fallbacks (nil with a fallback_* stat: scored as B held), in 15.0 s
+
+metrics: RGB per-channel PSNR (dB, 100 = identical), pooled RGB PSNR = from the mean of the three channel MSEs, SSIM on BT.709 luma (8x8 window, stride 4),
+         HUD PSNR = bottom-left and top-right 18% x 18% regions, pooled RGB. Pair class by luma MAD(B,C) on a 480x270 grid: static < 1, cut > 30, else moving.
+         'win' = predicted pooled PSNR strictly above repeat-B pooled PSNR; a pair where the engine returned B unchanged (fallback) is not a win.
+
+ALL pairs: n=448
+  repeat    : R 22.59 G 22.65 B 22.26 RGB 22.49 dB, SSIM 0.8187, HUD BL 27.79 TR 26.67 dB
+  predicted : R 26.94 G 27.09 B 26.66 RGB 26.89 dB, SSIM 0.8763, HUD BL 30.03 TR 29.40 dB
+  artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean 7647, p95 34172
+  gain RGB mean 4.40 dB, median 4.76, p10 0.00; SSIM gain 0.0576; wins 74.1%
+MOVING pairs: n=444
+  repeat    : R 22.50 G 22.56 B 22.16 RGB 22.40 dB, SSIM 0.8177, HUD BL 27.77 TR 26.66 dB
+  predicted : R 26.84 G 26.99 B 26.56 RGB 26.79 dB, SSIM 0.8755, HUD BL 29.98 TR 29.38 dB
+  artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean 7713, p95 34737
+  gain RGB mean 4.38 dB, median 4.71, p10 0.00; SSIM gain 0.0577; wins 73.9%
+static pairs: n=4
+  repeat    : R 32.32 G 32.83 B 33.04 RGB 32.72 dB, SSIM 0.9271, HUD BL 30.24 TR 27.31 dB
+  predicted : R 38.01 G 38.46 B 38.26 RGB 38.24 dB, SSIM 0.9657, HUD BL 35.50 TR 30.87 dB
+  artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean 290, p95 457
+  gain RGB mean 5.53 dB, median 5.47, p10 5.04; SSIM gain 0.0386; wins 100.0%
+cut pairs: 0 pairs
+static pairs (info, no bar): n=4, mean pooled RGB gain 5.53 dB, 0 lose more than 3 dB, 0 held B
+forecastSync wall time per call (includes GPU wait, excludes readback): p50 4.18 ms, p99 13.14 ms, max 19.36 ms
+fallback coverage: 110 of 448 pairs (24.6%) returned B unchanged; Motion.stats deltas: fallback_saturated=110
+
+PASS  mean pooled RGB gain on moving pairs 4.38 dB (bar >= 1.0)
+FAIL  wins on moving pairs 73.9% (bar >= 90%)
+wrote 21 PNG crops ([repeat | predicted | real], 1:1 pixels, header band added on top) to /Users/parthsingh/Developer/ps5-framegen/Player/out/quality/rec1_140_4k60-20261129-204915
+  typical: pair 252 (frames 252,253 -> 254, t=8.43 s, repeat 20.53 dB, predicted 25.25 dB, gain 4.72 dB, class moving)
+  worst1: pair 284 (frames 284,285 -> 286, t=9.50 s, repeat 24.59 dB, predicted 21.03 dB, gain -3.56 dB, class moving)
+  worst2: pair 207 (frames 207,208 -> 209, t=6.93 s, repeat 25.94 dB, predicted 23.57 dB, gain -2.37 dB, class moving)
+  worst3: pair 10 (frames 10,11 -> 12, t=0.37 s, repeat 27.10 dB, predicted 24.96 dB, gain -2.14 dB, class moving)
+  worst4: pair 389 (frames 389,390 -> 391, t=13.00 s, repeat 26.33 dB, predicted 24.24 dB, gain -2.09 dB, class moving)
+  worst5: pair 216 (frames 216,217 -> 218, t=7.23 s, repeat 22.99 dB, predicted 22.15 dB, gain -0.84 dB, class moving)
+  smear1: pair 284 (frames 284,285 -> 286, t=9.50 s, repeat 24.59 dB, predicted 21.03 dB, gain -3.56 dB, class moving)
+  smear2: pair 207 (frames 207,208 -> 209, t=6.93 s, repeat 25.94 dB, predicted 23.57 dB, gain -2.37 dB, class moving)
+  smear3: pair 309 (frames 309,310 -> 311, t=10.33 s, repeat 18.13 dB, predicted 19.95 dB, gain 1.82 dB, class moving)

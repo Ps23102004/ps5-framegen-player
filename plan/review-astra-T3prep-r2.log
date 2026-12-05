@@ -1,0 +1,1054 @@
+Reading additional input from stdin...
+OpenAI Codex v0.171.0
+--------
+workdir: /Users/parthsingh/Developer/ps5-framegen
+model: gpt-6.2-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a222a3-90ec-7b50-b48f-0b65da3eeab6
+--------
+user
+You are GPT 6.2 Astra, reviewer. Your earlier review is plan/review-astra-T3prep.md (Accept: no, findings 1-4). Claude Sonnet 5.5 changed research/probes/present_probe.swift again; this round's diff is plan/T3prep-round2.diff. Finding 4 (PLAN.md T3 row) was fixed by the lead in plan/PLAN.md. Read-only. For each of your 4 findings say Closed / Not closed with file:line evidence, then list only NEW defects this round introduced (file:line, concrete failure). End with 'Accept: yes / no'. Under 300 words.
+warning: Codex could not update marketplace `citrolabs`: git ls-remote marketplace source failed with status exit status: 128: remote: Repository not found.
+fatal: repository 'https://github.com/citrolabs/safari-browser-use.git/' not found
+warning: Exceeded skills context budget. All skill descriptions were removed and 56 additional skills were not included in the model-visible skills list.
+hook: SessionStart
+hook: SessionStart Completed
+codex
+I’ll use the engineering-checklists review guidance to verify each finding against the current files and check the round-two diff for new defects.
+exec
+/bin/zsh -lc "cat '/Users/parthsingh/Documents/Omi/AI-Brain-Vault/06 - AI Setup/Engineering-Brain/ROUTING-CONSTITUTION.md'" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/SKILL.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'nl -ba plan/review-astra-T3prep.md' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat plan/T3prep-round2.diff' in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "rg -n -i 'ps5-framegen|T3prep' /Users/parthsingh/.codex/memories/MEMORY.md" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc 'cat ~/.agents/CAPABILITIES/INDEX.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+# Routing Constitution
+
+## Purpose
+
+Choose the **cheapest reliable capability for the current step**, then verify the outcome. Cost never overrides correctness, safety, maintainability, or a demonstrated quality requirement.
+
+This is a decision policy, not a fixed roster. Do not hardcode a permanent model-to-role mapping, force a local model through a task it cannot do, or run a council merely to appear agentic.
+
+## The routing loop
+
+For a meaningful request:
+
+1. **Classify** the work: research, specification, planning, implementation, debugging, review, design, browser/web, security, deployment, data, or memory. A request may have more than one class.
+2. **Retrieve context** in order: TencentDB if healthy → gbrain → canonical Obsidian notes. Canonical written documentation beats synthesized and episodic memory when they disagree. For a meaningful plan or decision boundary, the active primary model may ask the MiniCPM Local Experience / Retrieval / Context Worker Pool to package only the relevant retrieved evidence; MiniCPM is advisory, not the router or final decision maker.
+3. **Choose the tool first.** Prefer a deterministic or specialist tool over language-model reasoning.
+4. **Assess risk and reversibility.** Consider ambiguity, novelty, blast radius, security impact, and available verification.
+5. **Choose model and effort independently.** Select the lowest-cost fit with enough headroom for the actual step.
+6. **Execute minimally.** Re-route at the next meaningful stage rather than locking the whole task to one model or harness.
+7. **Verify with evidence.** Tests, type checks, builds, browser assertions, security checks, or acceptance criteria are stronger than a model's confidence.
+8. **Diagnose before retrying.** On failure, distinguish missing context, wrong tool, insufficient effort, model capability, ambiguous requirements, and implementation defects. Change the failed variable; do not repeat the same strategy blindly.
+
+## Effort levels
+
+| Level | Use for | Required response |
+|---|---|---|
+| E0 — tool only | Queries, conversions, inspection, test execution | Deterministic result; no speculative synthesis. |
+| E1 — light | Small edits, formatting, bounded lookup | Focused verification. |
+| E2 — standard | Normal feature work and ordinary debugging | Tests or equivalent task-specific proof. |
+| E3 — deep | Architecture, hard debugging, large refactors, security-sensitive changes | Plan, graph/impact context, and a deliberate review pass. |
+| E4 — critical | Irreversible, high-consequence, novel, or security-critical work | Strongest relevant verification and independent review when it adds real value. |
+
+## Multi-model policy
+
+Use one model by default. Add a second independent perspective only when it materially improves correctness, coverage, or wall-clock time: difficult architecture, high-impact security, hard debugging, a broad parallelizable change, or an independent review of a consequential diff.
+
+When a review seat exists, it must be independent of the implementation seat. Prefer a different model family only when it is actually available and useful. The reviewer is not a ritual: act on concrete findings, then re-verify.
+
+## Safety and change control
+
+- Inspect live configuration before changing it. Back up each file before modifying it.
+- Never silently install a tool, package, runtime, or external skill. New skills/plugins require source and permission review, including SkillSpector when available.
+- Do not expose credentials, log secret-bearing configuration, or create new paid API spend without explicit authorization.
+- Do not run dynamic security testing against any target without clear ownership or authorization.
+- Do not start a new daemon or framework when existing `ai-route`, `delegate`, OmniRoute, 9router, local runtimes, or harness-native mechanisms already cover the requirement.
+
+## Durable writeback
+
+For a durable decision, build, investigation, or incident, write a concise session note under the vault's allowed paths. Record the decision, evidence, implementation, verification, open thread, and reusable prompt. Do not create a competing task store or rewrite canonical vault truth from agent memory alone.
+
+## Tool ownership
+
+- **Requirements:** Spec Kit.
+- **Task state/dependencies:** Task Master.
+- **Engineering methodology and verification discipline:** Superpowers.
+- **Simplicity/YAGNI:** Ponytail.
+- **Repository comprehension:** Understand Anything when available.
+- **Dependency graph and impact:** GitNexus.
+- **Precise source navigation/editing:** Serena.
+- **Architecture graph:** Graphify.
+- **Structural diff review:** code-review-graph.
+- **Design specialist selection:** the existing unified design orchestrator.
+- **Browser QA:** Playwright, with gstack QA when that workflow is already in use.
+- **Memory:** TencentDB → gbrain → Obsidian.
+
+See [[TOOL-ROUTING]] and [[MODEL-ROUTING]] for the operational detail.
+
+ succeeded in 0ms:
+---
+name: engineering-checklists
+description: "Engineering process checklists: spec, plan, TDD, debugging, code review, simplification, API design, git workflow, CI/CD, performance, observability, docs/ADRs, deprecation, launch readiness, idea grilling, evals, agent-harness hardening. Router: pick and read one reference on demand."
+---
+
+# engineering-checklists
+
+Router: one short entry in context; full skills live in `references/<name>/SKILL.md` and load on demand.
+
+## References
+| Reference | Use for |
+|---|---|
+| `spec-driven-development` | Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD ... |
+| `planning-and-task-breakdown` | Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels ... |
+| `incremental-implementation` | Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when pickin... |
+| `test-driven-development` | Drives development with tests using the red-green-refactor loop. Use when implementing any logic, fixing any bug, or changing any behavior. Use when y... |
+| `debugging-and-error-recovery` | Guides systematic root-cause debugging. Use when tests fail, builds break, something that worked yesterday broke, behavior doesn't match expectations,... |
+| `code-review-and-quality` | Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you n... |
+| `code-simplification` | Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or ... |
+| `api-and-interface-design` | Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST or GraphQL endpoin... |
+| `git-workflow-and-versioning` | Structures git workflow practices. Use when making any code change. Use when committing, branching, resolving conflicts, splitting uncommitted work in... |
+| `ci-cd-and-automation` | Automates CI/CD pipeline setup. Use when setting up or modifying build and deployment pipelines. Use when you need to automate quality gates, configur... |
+| `performance-optimization` | Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect performa... |
+| `observability-and-instrumentation` | Instruments code so production behavior is visible and diagnosable. Use when adding logging, metrics, tracing, or alerting. Use when shipping any feat... |
+| `documentation-and-adrs` | Records decisions and documentation. Use when you need to document an architecture decision (ADR) or the reasoning behind a design choice, when changi... |
+| `deprecation-and-migration` | Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation to another. Use ... |
+| `shipping-and-launch` | Prepares production launches. Use when preparing to deploy to production, or when asking what needs to be in place before shipping. Use when you need ... |
+| `source-driven-development` | Grounds every implementation decision in official documentation. Use when you want to verify an approach against the official docs before implementing... |
+| `frontend-ui-engineering` | Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implement... |
+| `browser-testing-with-devtools` | Tests in real browsers via Chrome DevTools MCP. Use when building or debugging anything that runs in a browser. Use when you need to inspect the DOM, ... |
+| `context-engineering` | Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you need to ... |
+| `doubt-driven-development` | Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when you want every assumption cross-examined before p... |
+| `constraint-driven-development` | Establishes a project's quality bar as a written contract and stops agents quietly lowering it. Interviews the user on which dimensions matter, suppli... |
+| `idea-refine` | Refines raw ideas into sharp, actionable concepts through structured divergent and convergent thinking. Use when an idea is still vague, when you need... |
+| `interview-me` | Extracts what the user actually wants instead of what they think they should want. Achieves this through one-question-at-a-time interview until ~95% c... |
+| `grill-me` | Matt Pocock's "Grill Me" skill. Interviews the user one question at a time before building code, writing emails, or creating presentations to ensure c... |
+| `karpathy-guidelines` | Behavioral guidelines to reduce common LLM coding mistakes. Use when writing, reviewing, or refactoring code to avoid overcomplication, make surgical ... |
+| `mattpocock-skills` | Matt Pocock's Agentic Engineering Workflow — Grill me -> Specs (SPEC.md) -> Tickets -> Build -> Review. |
+| `aar-skill` | After-Action Review (AAR) skill (cooper.simson). Reviews completed sessions, analyzes what broke or succeeded, fixes systemic bottlenecks, and saves d... |
+| `eval-design` | Build a production-grade AI Evaluation suite for any LLM feature or agent workflow. Implements the 4-step evaluation design methodology (task specific... |
+| `agent-harness-engineering` | Use when building or hardening an agent harness - Claude Code mods/plugins (hook modules, panes, status lines, multi-session "threads" helpers), bridg... |
+| `ship-software-ladder` | Use when a (possibly non-technical) user wants to build and sell/ship software with AI agents - deciding scope vs risk, building intent-first, definin... |
+| `google-official-skills` | Official Google Agent Skills — Cloud Run (idea to live app), Firebase (backend, auth, Firestore), and Gemini API integration patterns. |
+| `loopforge-devflow` | Tencent LoopForge DevFlow pieces: staged build/review/test loop, separate agents per stage, evidence-gated completion. Only on request. |
+
+## How to use
+1. Match the task to ONE row below (two at most). Read that `references/<name>/SKILL.md`; paths inside it are relative to that folder.
+2. Decide yourself. Ask the user a single multiple-choice question only when the intent is genuinely unclear and the answer changes the result.
+3. Skip the router entirely when the task is small and you already know how.
+
+## Rules
+These are checklists, not mandatory rituals. Small or obvious task: just do it well. Use a reference when the task is big, risky, or the user names the practice. Superpowers plugin skills (brainstorming, writing-plans, systematic-debugging) cover the same ground; prefer whichever is already loaded.
+
+ succeeded in 0ms:
+     1	1. **The probe can measure the wrong screen.** With the LG as main and the built-in panel active, `--window full --display-mode keep` without `--screen` checks sleep and reads the mode on the built-in panel, then creates the window, drawable and `CADisplayLink` on the LG. With explicit `--screen LG`, the code does look up a fresh `NSScreen` after switching modes, but if the LG disappears during reconfiguration, the lookup silently falls back to main. Resolve the default screen once, use its ID throughout, and abort if the post-switch lookup fails. [present_probe.swift:623](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:623) · [present_probe.swift:698](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:698)
+     2	
+     3	2. **`hz:` can change resolution or desktop scale.** If the LG is at 3840×2160 and offers 144 Hz only at 2560×1440, `hz:144` applies the smaller mode through the documented largest-area fallback. Even when pixel dimensions match, a 3840×2160 1× desktop loses to a 1920×1080-point HiDPI duplicate. Read-back accepts either scaling, and the final candidate fallback even permits a non-desktop-usable mode. For `hz:`, require desktop usability and matching current point **and** pixel dimensions. Verify both on read-back and decline the switch if no match exists. [present_probe.swift:654](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:654) · [present_probe.swift:667](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:667) · [present_probe.swift:682](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:682)
+     4	
+     5	3. **An unverifiable refresh rate still produces a normal G1 result.** If all LG modes report `refreshRate == 0`, `hz:59.94` finds no candidate and the benchmark runs at the existing rate. If only read-back returns zero after a successful switch, the failure message claims the pre-switch mode is running. Treat zero as unknown and stop an explicit `hz:` run before measurement when the requested rate cannot be verified. [present_probe.swift:637](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:637) · [present_probe.swift:651](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:651) · [present_probe.swift:694](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:694)
+     6	
+     7	4. **The T3 command still targets the built-in panel.** Following row T3 verbatim with both screens attached benchmarks `native5994` on the laptop. Update the row to use `--screen "LG" --display-mode hz:59.94` for the intended 59.94 Hz run. [PLAN.md:68](/Users/parthsingh/Developer/ps5-framegen/plan/PLAN.md:68)
+     8	
+     9	Static review confirmed the per-frame tick and all existing `G1 RESULT` fields and arguments are unchanged. `screen=` is appended. Mode configuration and read-back use the same ID, and `.forAppOnly` restores the session configuration on exit. [present_probe.swift:877](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:877) · [Apple’s restoration semantics](https://developer.apple.com/documentation/coregraphics/cgconfigureoption/forapponly)
+    10	
+    11	Accept: no
+ succeeded in 0ms:
+--- /private/tmp/claude-501/-Users-parthsingh-Developer-ps5-framegen/3f708158-9848-4558-93cf-a5ad4e28de33/scratchpad/present_probe.swift.round1	2026-11-28 09:49:36
++++ research/probes/present_probe.swift	2026-11-28 09:50:09
+@@ -25,12 +25,13 @@
+ //   --drain-ms X      (default 0 = off) only --mode vsync: when nextDrawable() blocks longer than X ms, this tick's drawable is returned unpresented (outcome "skipped")
+ //                     so a queued frame drains; at most once per second. Counted as drains= in the housekeeping and G1 RESULT lines.
+ //   --colorspace      srgb (default) | p3 (Display P3) | none (layer.colorspace = nil). Every mode; printed in the config: line.
+-//   --screen S        (default: the built-in / main screen as before) use the NSScreen whose localizedName contains S (case-insensitive) for the full-screen window,
++//   --screen S        (default: the built-in, else main screen, resolved once) use the NSScreen whose localizedName contains S (case-insensitive) for the full-screen window,
+ //                     the CADisplayLink (screen.displayLink), the drawable size, the locked-screen guard and --display-mode. No match: FATAL with the list of screens.
+ //   --display-mode    keep (default) leaves the display alone. native120 / native5994 switch the built-in display to its 3456x2234 mode at 120 / 59.94 Hz
+ //                     for this process only (CGCompleteDisplayConfiguration .forAppOnly) and print the mode read back; on failure "DISPLAY MODE NOT APPLIED: <reason>".
+-//                     hz:<rate> (e.g. hz:59.94, hz:60, hz:120, hz:144) does the same on the selected screen: a mode with that refresh (+-0.01 Hz) at the screen's
+-//                     current pixel size if it has one, else at its largest pixel size.
++//                     hz:<rate> (e.g. hz:59.94, hz:60, hz:120, hz:144) does the same on the selected screen: a desktop-usable mode with that refresh (+-0.01 Hz) and
++//                     exactly the current point AND pixel size (no resolution or scale change). No such mode, an unreadable (0 = unknown) rate or a failed read-back
++//                     of point size, pixel size and rate: FATAL before any measuring.
+ //                     (list = print every mode of the selected screen and exit; changes nothing.)
+ //   --slots-csv path  (needs --source counter) one row per display-link callback: slot,target_time,callback_time,outcome,content_id,gpu_start,gpu_end,presented_time
+ //                     outcome = shown | held | skipped (the position's draw failed). Buffered, written at exit.
+@@ -618,7 +619,7 @@
+     return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
+ }
+ func screenID(_ s: NSScreen) -> CGDirectDisplayID? { (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+-/// The display everything uses: --screen S = the NSScreen whose localizedName contains S (case-insensitive); default = built-in, else main (as before).
++/// The display everything uses, resolved once: --screen S = the NSScreen whose localizedName contains S (case-insensitive); default = built-in, else main.
+ let selID: CGDirectDisplayID = {
+     if screenArg.isEmpty { return builtinDisplayID() ?? CGMainDisplayID() }
+     if let s = NSScreen.screens.first(where: { $0.localizedName.localizedCaseInsensitiveContains(screenArg) }), let id = screenID(s) { return id }
+@@ -632,8 +633,11 @@
+     let id = selID
+     let curMode = CGDisplayCopyDisplayMode(id)
+     let cur = curMode.map(modeText) ?? "unknown"
++    var switched = false                       // set once CGCompleteDisplayConfiguration succeeded: the display may no longer be in `cur`
+     func fail(_ why: String) -> String {
+         print("DISPLAY MODE NOT APPLIED: \(why)")
++        // An explicit hz:<rate> run never measures at an unverified rate: stop here (an app-only switch reverts when this process exits).
++        if hzTarget != nil { die("--display-mode \(which) not verified: \(why); " + (switched ? "the display may be in a different mode now (app-only, reverts at exit)" : "display left in \(cur)")) }
+         return "NOT APPLIED (\(why)); running in the current mode \(cur)"
+     }
+     if which == "keep" { return "keep: current mode \(cur)" }
+@@ -646,16 +650,12 @@
+         return "list"
+     }
+     let want: Double, cands: [CGDisplayMode], offers: String
+-    if let hz = hzTarget {                     // hz:<rate>: current pixel size if offered at that rate, else the largest pixel size offered at that rate
++    if let hz = hzTarget {                     // hz:<rate>: same point AND pixel size as now, desktop-usable only; refreshRate 0 = unknown never matches
+         want = hz
+-        let atHz = all.filter { abs($0.refreshRate - hz) <= 0.01 }
+-        let curW = curMode?.pixelWidth ?? 0, curH = curMode?.pixelHeight ?? 0
+-        func area(_ m: CGDisplayMode) -> Int { m.pixelWidth * m.pixelHeight }
+-        let pick: CGDisplayMode? = atHz.first { $0.pixelWidth == curW && $0.pixelHeight == curH } ?? atHz.max { area($0) < area($1) }
+-        let pw = pick?.pixelWidth ?? 0, ph = pick?.pixelHeight ?? 0
+-        cands = atHz.filter { $0.pixelWidth == pw && $0.pixelHeight == ph }
+-        let texts: [String] = all.map { String(format: "%dx%d px %.3f Hz", $0.pixelWidth, $0.pixelHeight, $0.refreshRate) }
+-        offers = Set(texts).sorted().joined(separator: "; ")
++        guard let cm = curMode else { return fail("the current mode cannot be read") }
++        let same = all.filter { $0.width == cm.width && $0.height == cm.height && $0.pixelWidth == cm.pixelWidth && $0.pixelHeight == cm.pixelHeight }
++        cands = same.filter { abs($0.refreshRate - hz) <= 0.01 && $0.isUsableForDesktopGUI() }
++        offers = same.map(modeText).joined(separator: "; ")
+     } else {
+         guard CGDisplayIsBuiltin(id) != 0 else { return fail("no built-in display is active") }
+         let native = all.filter { $0.pixelWidth == 3456 && $0.pixelHeight == 2234 }
+@@ -663,9 +663,9 @@
+         cands = native.filter { abs($0.refreshRate - want) <= 0.01 }
+         offers = native.map(modeText).joined(separator: "; ")
+     }
+-    // Prefer the HiDPI mode (e.g. 1728x1117 pt at 2x) over a 1x mode with the same pixel size; hz: then prefers any desktop-usable mode.
+-    guard let mode = cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? (hzTarget != nil ? cands.first(where: { $0.isUsableForDesktopGUI() }) : nil) ?? cands.first else {
+-        return fail((hzTarget != nil ? "no mode at \(want) Hz; " : "no 3456x2234 px mode at \(want) Hz; ") + "the display offers: " + offers)
++    // Prefer the HiDPI mode (e.g. 1728x1117 pt at 2x) over a 1x mode with the same pixel size.
++    guard let mode = hzTarget != nil ? cands.first : (cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? cands.first) else {
++        return fail((hzTarget != nil ? "no desktop-usable mode at \(want) Hz with the current point and pixel size (refreshRate 0 = unknown, never matched)" : "no 3456x2234 px mode at \(want) Hz") + "; the display offers" + (hzTarget != nil ? " at that size: " : ": ") + offers)
+     }
+     var cfg: CGDisplayConfigRef?
+     let b = CGBeginDisplayConfiguration(&cfg)
+@@ -674,13 +674,15 @@
+     guard c == .success else { CGCancelDisplayConfiguration(cfg); return fail("CGConfigureDisplayWithDisplayMode error \(c.rawValue)") }
+     let d = CGCompleteDisplayConfiguration(cfg, .forAppOnly)
+     guard d == .success else { return fail("CGCompleteDisplayConfiguration error \(d.rawValue)") }
++    switched = true
+     RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.5))   // let AppKit's screen list follow the change before the window is made
+     guard let now = CGDisplayCopyDisplayMode(id) else { return fail("CGDisplayCopyDisplayMode returned nil after the change") }
+     let applied = modeText(now)
+     print("display mode requested: \(modeText(mode))")
+     print("display mode applied (read back): \(applied)")
+-    if now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || abs(now.refreshRate - want) > 0.01 {
+-        return fail("read-back mode is \(applied), not \(mode.pixelWidth)x\(mode.pixelHeight) at \(want) Hz")
++    let sizeOff = now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || (hzTarget != nil && (now.width != mode.width || now.height != mode.height))
++    if sizeOff || abs(now.refreshRate - want) > 0.01 {
++        return fail("read-back mode is \(applied) (refresh 0 = unknown), not \(mode.width)x\(mode.height) pt, \(mode.pixelWidth)x\(mode.pixelHeight) px at \(want) Hz")
+     }
+     return "\(which): \(applied) (was \(cur))"
+ }
+@@ -694,9 +696,9 @@
+ let displayModeNote = applyDisplayMode(displayModeArg)
+ if displayModeArg == "list" { exit(0) }
+ 
+-var chosenScreen = NSScreen.main
+-if !screenArg.isEmpty || displayModeArg != "keep", let s = NSScreen.screens.first(where: { screenID($0) == selID }) { chosenScreen = s }   // looked up again: the mode switch can replace the NSScreen
+-guard let screen = chosenScreen else { die("no screen") }
++// One display ID (selID) serves the guard, the mode read/switch, the window, the drawable and the display link. Looked up again here because a mode switch can
++// replace the NSScreen; no fallback to the main screen.
++guard let screen = NSScreen.screens.first(where: { screenID($0) == selID }) else { die("no NSScreen for display \(selID) after the mode change; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", ")) }
+ let screenName = screen.localizedName
+ let screenMode = CGDisplayCopyDisplayMode(screenID(screen) ?? selID)
+ let screenInfo = String(format: "name=%@ displayID=%u pixels=%dx%d refresh=%.3f Hz", screenName, screenID(screen) ?? selID, screenMode?.pixelWidth ?? 0, screenMode?.pixelHeight ?? 0, screenMode?.refreshRate ?? 0)
+
+ exited 1 in 0ms:
+ succeeded in 0ms:
+# Capability Index: read this BEFORE planning
+
+> **Consolidated 2026-11-11.** Hub skills were folded into 10 category routers. `skill:ROUTER→NAME` means: load the `ROUTER` skill, then read `~/.agents/skills/ROUTER/references/NAME/SKILL.md`. Archived skills live in `~/.agents/skills/_archive/` (restore = move back + `skills-sync`). Map: `~/.agents/skills/_consolidation-map.json`.
+> Also 2026-11-11: claude-mem fully removed (plugin, cache, CLI, ~/.claude-mem). explanatory-output-style disabled. Installed: Rectangle, Maccy (casks), trufflehog 3.99.8 (`trufflehog git file://. --results=verified` checks which leaked keys are live). earshot cloned from the original `Leonxlnx/earshot` (not the `dftcodedev` fork) at `~/Developer/earshot`, installed (`earshot` CLI 0.4.1 + `mcp:earshot` in Claude, user scope). tdd-guard 1.7.0 CLI installed (pinned). Enable per project with `cd <project> && tdd-guard-enable` (writes hooks to .claude/settings.local.json using the pinned binary; the official plugin runs `npx tdd-guard@latest`, so it is NOT used). Then set up the test reporter for that framework. Guard is ON by default once hooked and costs an extra Sonnet call per edit; `tdd-guard off` in a prompt disables it. TimesFM 3.0.2 (zero-shot time-series forecasting, torch 2.15, Apple MPS on): `~/ai-tools/timesfm/.venv/bin/python` (classes `TimesFM3Forecaster`, `TimesFM_2p5_200M_torch`; weights download from Hugging Face on first use).
+> Model/effort policy (Anthropic guidance + Parth's rules): `CAPABILITIES/model-effort-policy.md` is the single source. Enforced by effort-optimizer (judge prompt), model-router (subagent tiers) and the Laya server rules. Check Laya against it: `python3 ~/Developer/ai-tools/laya-decision-engine/policy/check.py [heldout.jsonl]` (use `"stateless":true` in /route requests for repeatable results). Laya server runs under launchd (`com.parth.route-brain`) behind the wake-proxy on :8789; restart by killing the pid from `curl :8789/`. Retraining Laya needs the SSD training data (not mounted); CDA is blocked on its missing question schema.
+> 2026-11-11 decisions: kept Deep-Live-Cam, Agent Reach, API Anything, site-replica pack (use only on your own accounts and content; Agent Reach and API Anything carry platform-terms/ban risk). Semantic cache: OmniRoute (MIT) already has one (`semanticCacheEnabled=true`, TTL 30 min, 100 entries) but it is exact-match at temperature 0, so it shows 0 hits / 61 misses; nothing built. Ownership (no overlaps): effort = `effort-optimizer@local-mods` (merged: pack's switcher + Haiku judge + route-brain risk floor/frustration bump + free skip for acks); subagent model = `model-router@token-saving-mods`; other models = route-brain `worker` tool only; cache = `cache-clock` (cache-tax removed); big reads = `input-router`; screenshots = `efficient-browser-use`; long chats = `handoff` mod (auto) + `agent-handoff` skill (manual multi-model checkpoint); web = wigolo first, `research-router` compresses WebSearch results and runs /research-router briefs. Laya server (:8789) no longer auto-starts; only `deep route`/laya-router use it.
+
+For every AI agent on this Mac (Claude Code, Codex, Prime Agent, domni, Hermes, agy). Goal: know what exists, what to pick, what is broken, so the plan uses the best tool the first time.
+
+Folder: `~/.agents/CAPABILITIES/` (symlink to this directory). Machine-readable list of everything installed: `_inventory.json` (regenerate: `capabilities-inventory`).
+
+## How to use
+1. Classify the task, open the ONE matching file below (two at most). Do not load all of them.
+2. Use its "Pick the tool" table: first match wins. Typed names (skill:, mcp:, cli: prefixes) are exact.
+3. Check "Do not use / known broken" before relying on a tool.
+4. Policy, risk, model choice live in [[ROUTING-CONSTITUTION]], [[TOOL-ROUTING]], [[MODEL-ROUTING]]. Kind-of-tool rule (skill vs MCP vs plugin): [[SKILL-PLUGIN-MCP-MAP]].
+
+## Domain files
+| Task | File |
+|---|---|
+| Which harness / model gateway / launcher | [[HARNESSES]] |
+| Remember, recall, vault, project context | [[memory-and-recall]] |
+| Web search, fetch, library docs, read a GitHub repo | [[web-research-and-repos]], [[github-as-filesystem]] |
+| Drive or test a browser | [[browser-automation]] |
+| Understand / navigate / refactor code | [[code-intelligence]] |
+| Plan, implement, review, commit | [[coding-workflow-and-review]] |
+| Tests, QA, performance | [[testing-and-qa]] |
+| Security (own code, third-party skills, pentest) | [[security]] |
+| UI / UX / visual design | [[design-ui]] |
+| Video, motion graphics, films, animation | [[motion-video-and-film]] |
+| TTS, STT, voice clone, audio QA | [[voice-audio]] |
+| PDF/Office/Docs/Sheets/Slides, diagrams | [[documents-and-office]] |
+| Deploy, Vercel, Supabase, Docker, launchd | [[deploy-and-infra]] |
+| iOS, Android, Fire TV, Expo | [[mobile-and-devices]] |
+| Build with LLMs, pick models, local models, decision models | [[ai-engineering-and-models]], [[local-model-routing]] |
+| Improve agents over time (Google Harness2) | [[harness2-guide]] |
+| Reverse engineering | [[reverse-engineering]] |
+| Operate GUI apps / computer use | [[computer-use-agent]] |
+| Writing, social, research | [[writing-social-and-research]] |
+| Windows games on Mac | [[gaming]] |
+
+- Lookup of EVERYTHING (every skill, pack, plugin skill, MCP per harness, CLI, live models): [[ARSENAL]]. Grep it; do not load it whole.
+- Universal skill `capabilities` (in every harness) tells any agent to start here.
+
+## Rules that hold everywhere
+- Skills live once in `~/.agents/skills`; `skills-sync` mirrors them into every harness. Opt-in packs: `skills-sync --packs`, enable with `skills-sync --enable <pack>` (amazon-devices, mobile-expo, google-workspace-cli, instagram, site-replica, science).
+- Claude plugin skills (`plugin:skill`) and claude.ai connectors exist only in Claude Code. Other harnesses use the hub skill or MCP named in the same table.
+- One default per job. If two tools overlap, the file names the default and the exact case where the other wins.
+- The external SSD `/Volumes/Project Dev` is often unmounted: voice venvs, `oss-stack`, `ai-route`, `agent-design-kit` are dead until it is mounted.
+- Never print secrets. Dynamic security testing needs explicit authorization.
+- Weekly `ai-upgrade` keeps CLIs current, prunes caches, re-syncs skills and rewrites `_inventory.json`.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+exec
+/bin/zsh -lc 'cat ~/.agents/skills/engineering-checklists/references/code-review-and-quality/SKILL.md ~/.agents/CAPABILITIES/coding-workflow-and-review.md' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+---
+name: code-review-and-quality
+description: Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you need to assess code quality across multiple dimensions before it enters the main branch. Use when asked to review a diff or a pull request, even when the diff is pasted inline.
+---
+
+# Code Review and Quality
+
+## Overview
+
+Multi-dimensional code review with quality gates. Every change gets reviewed before merge — no exceptions. Review covers five axes: correctness, readability, architecture, security, and performance.
+
+**The approval standard:** Approve a change when it definitely improves overall code health, even if it isn't perfect. Perfect code doesn't exist — the goal is continuous improvement. Don't block a change because it isn't exactly how you would have written it. If it improves the codebase and follows the project's conventions, approve it.
+
+## When to Use
+
+- Before merging any PR or change
+- After completing a feature implementation
+- When another agent or model produced code you need to evaluate
+- When refactoring existing code
+- After any bug fix (review both the fix and the regression test)
+
+## The Five-Axis Review
+
+Every review evaluates code across these dimensions:
+
+### 1. Correctness
+
+Does the code do what it claims to do?
+
+- Does it match the spec or task requirements?
+- Are edge cases handled (null, empty, boundary values)?
+- Are error paths handled (not just the happy path)?
+- Does it pass all tests? Are the tests actually testing the right things?
+- Are there off-by-one errors, race conditions, or state inconsistencies?
+
+### 2. Readability & Simplicity
+
+Can another engineer (or agent) understand this code without the author explaining it?
+
+- Are names descriptive and consistent with project conventions? (No `temp`, `data`, `result` without context)
+- Is the control flow straightforward (avoid nested ternaries, deep callbacks)?
+- Is the code organized logically (related code grouped, clear module boundaries)?
+- Are there any "clever" tricks that should be simplified?
+- **Could this be done in fewer lines?** (1000 lines where 100 suffice is a failure)
+- **Are abstractions earning their complexity?** (Don't generalize until the third use case)
+- Would comments help clarify non-obvious intent? (But don't comment obvious code.)
+- Are there dead code artifacts: no-op variables (`_unused`), backwards-compat shims, or `// removed` comments?
+- **Is a new conditional bolted onto an unrelated flow?** That's a design smell, not a nit — push the logic into its own helper, state, or policy instead of tangling an existing path.
+- **Do repeated conditionals on the same shape appear?** They signal a missing model or dispatcher. A "temporary" branch is usually permanent debt.
+
+### 3. Architecture
+
+Does the change fit the system's design?
+
+- Does it follow existing patterns or introduce a new one? If new, is it justified?
+- Does it maintain clean module boundaries?
+- Is there code duplication that should be shared?
+- Are dependencies flowing in the right direction (no circular dependencies)?
+- Is the abstraction level appropriate (not over-engineered, not too coupled)?
+- **Does this refactor reduce complexity or just relocate it?** Count the concepts a reader must hold to follow the change. If a "cleaner" version leaves that count unchanged, it isn't cleaner — prefer the restructuring that makes whole branches, modes, or layers disappear over one that re-centralizes the same logic. Prefer deleting an abstraction to polishing it.
+- **Is feature-specific logic leaking into a shared or general-purpose module?** Keep logic in its owning layer, reuse the existing canonical helper instead of a near-duplicate, and don't normalize architectural drift.
+- **Are type boundaries explicit?** Question gratuitous `any`/`unknown`/optional/casts and silent fallbacks that paper over an unclear invariant — making the boundary explicit often makes the surrounding control flow simpler.
+
+### 4. Security
+
+For detailed security guidance, see `security-and-hardening`. Does the change introduce vulnerabilities?
+
+- Is user input validated and sanitized?
+- Are secrets kept out of code, logs, and version control?
+- Is authentication/authorization checked where needed?
+- Are SQL queries parameterized (no string concatenation)?
+- Are outputs encoded to prevent XSS?
+- Are dependencies from trusted sources with no known vulnerabilities?
+- Is data from external sources (APIs, logs, user content, config files) treated as untrusted?
+- Are external data flows validated at system boundaries before use in logic or rendering?
+
+### 5. Performance
+
+For detailed profiling and optimization, see `performance-optimization`. Does the change introduce performance problems?
+
+- Any N+1 query patterns?
+- Any unbounded loops or unconstrained data fetching?
+- Any synchronous operations that should be async?
+- Any unnecessary re-renders in UI components?
+- Any missing pagination on list endpoints?
+- Any large objects created in hot paths?
+
+## Structural Remedies
+
+When you flag a structural problem, propose the move — not just the problem. A review that only says "this is complex" leaves the author guessing. Reach for a named restructuring:
+
+- **Replace a chain of conditionals** with a typed model or an explicit dispatcher.
+- **Collapse duplicate branches** into a single clearer flow.
+- **Separate orchestration from business logic** so each reads on its own.
+- **Move feature-specific logic** out of a shared module into the package that owns the concept.
+- **Reuse the canonical helper** instead of a bespoke near-duplicate.
+- **Make a type boundary explicit** so downstream branching disappears.
+- **Delete a pass-through wrapper** that adds indirection without clarifying the API.
+- **Extract a helper, or split a large file** into focused modules.
+
+Prefer the remedy that removes moving pieces over one that spreads the same complexity around.
+
+## Change Sizing
+
+Small, focused changes are easier to review, faster to merge, and safer to deploy. Target these sizes:
+
+```
+~100 lines changed   → Good. Reviewable in one sitting.
+~300 lines changed   → Acceptable if it's a single logical change.
+~1000 lines changed  → Too large. Split it.
+```
+
+**Watch file size, not just diff size.** A small diff can still push a file past a healthy boundary — around 1000 *total* lines in a single file (distinct from the ~1000 *changed*-lines threshold above) is a common inspection signal, not a hard cap. When a change materially grows an already-large file, ask whether to extract helpers, subcomponents, or modules *first*, before piling more on. Decompose, then add.
+
+**What counts as "one change":** A single self-contained modification that addresses one thing, includes related tests, and keeps the system functional after submission. One part of a feature — not the whole feature.
+
+**Splitting strategies when a change is too large:**
+
+| Strategy | How | When |
+|----------|-----|------|
+| **Stack** | Submit a small change, start the next one based on it | Sequential dependencies |
+| **By file group** | Separate changes for groups needing different reviewers | Cross-cutting concerns |
+| **Horizontal** | Create shared code/stubs first, then consumers | Layered architecture |
+| **Vertical** | Break into smaller full-stack slices of the feature | Feature work |
+
+**When large changes are acceptable:** Complete file deletions and automated refactoring where the reviewer only needs to verify intent, not every line.
+
+**Separate refactoring from feature work.** A change that refactors existing code and adds new behavior is two changes — submit them separately. Small cleanups (variable renaming) can be included at reviewer discretion.
+
+## Change Descriptions
+
+Every change needs a description that stands alone in version control history.
+
+**First line:** Short, imperative, standalone. "Delete the FizzBuzz RPC" not "Deleting the FizzBuzz RPC." Must be informative enough that someone searching history can understand the change without reading the diff.
+
+**Body:** What is changing and why. Include context, decisions, and reasoning not visible in the code itself. Link to bug numbers, benchmark results, or design docs where relevant. Acknowledge approach shortcomings when they exist.
+
+**Anti-patterns:** "Fix bug," "Fix build," "Add patch," "Moving code from A to B," "Phase 1," "Add convenience functions."
+
+## Review Process
+
+### Step 1: Understand the Context
+
+Before looking at code, understand the intent:
+
+```
+- What is this change trying to accomplish?
+- What spec or task does it implement?
+- What is the expected behavior change?
+```
+
+### Step 2: Review the Tests First
+
+Tests reveal intent and coverage:
+
+```
+- Do tests exist for the change?
+- Do they test behavior (not implementation details)?
+- Are edge cases covered?
+- Do tests have descriptive names?
+- Would the tests catch a regression if the code changed?
+```
+
+Answer the last question by experiment, not by reading. Invert one condition the change adds (drop a negation, swap `&&` for `||`), run the suite, then restore the file from a copy. A mutation that stays green is a finding: name the test case that is missing. For a project-wide mutation score, see `constraint-driven-development`.
+
+### Step 3: Review the Implementation
+
+Walk through the code with the five axes in mind:
+
+```
+For each file changed:
+1. Correctness: Does this code do what the test says it should?
+2. Readability: Can I understand this without help?
+3. Architecture: Does this fit the system?
+4. Security: Any vulnerabilities?
+5. Performance: Any bottlenecks?
+```
+
+### Step 4: Categorize Findings
+
+Label every comment with its severity so the author knows what's required vs optional:
+
+| Prefix | Meaning | Author Action |
+|--------|---------|---------------|
+| *(no prefix)* | Required change | Must address before merge |
+| **Critical:** | Blocks merge | Security vulnerability, data loss, broken functionality |
+| **Nit:** | Minor, optional | Author may ignore — formatting, style preferences |
+| **Optional:** / **Consider:** | Suggestion | Worth considering but not required |
+| **FYI** | Informational only | No action needed — context for future reference |
+
+This prevents authors from treating all feedback as mandatory and wasting time on optional suggestions.
+
+**Lead with what matters.** Order findings by leverage: correctness and security first, then structural regressions and missed simplifications, then everything else. Don't bury a real issue under cosmetic nits — a few high-conviction comments beat a long list. If you have one structural problem and ten nits, the structural problem *is* the review.
+
+### Step 5: Verify the Verification
+
+Check the author's verification story:
+
+```
+- What tests were run?
+- Did the build pass?
+- Was the change tested manually?
+- Are there screenshots for UI changes?
+- Is there a before/after comparison?
+```
+
+## Multi-Model Review Pattern
+
+Use different models for different review perspectives:
+
+```
+Model A writes the code
+    │
+    ▼
+Model B reviews for correctness and architecture
+    │
+    ▼
+Model A addresses the feedback
+    │
+    ▼
+Human makes the final call
+```
+
+This catches issues that a single model might miss — different models have different blind spots.
+
+**Example prompt for a review agent:**
+```
+Review this code change for correctness, security, and adherence to
+our project conventions. The spec says [X]. The change should [Y].
+Flag any issues as Critical, Required, Optional, or Nit.
+```
+
+## Dead Code Hygiene
+
+After any refactoring or implementation change, check for orphaned code:
+
+1. Identify code that is now unreachable or unused
+2. List it explicitly
+3. **Ask before deleting:** "Should I remove these now-unused elements: [list]?"
+
+Don't leave dead code lying around — it confuses future readers and agents. But don't silently delete things you're not sure about. When in doubt, ask.
+
+```
+DEAD CODE IDENTIFIED:
+- formatLegacyDate() in src/utils/date.ts — replaced by formatDate()
+- OldTaskCard component in src/components/ — replaced by TaskCard
+- LEGACY_API_URL constant in src/config.ts — no remaining references
+→ Safe to remove these?
+```
+
+## Review Speed
+
+Slow reviews block entire teams. The cost of context-switching to review is less than the waiting cost imposed on others.
+
+- **Respond within one business day** — this is the maximum, not the target
+- **Ideal cadence:** Respond shortly after a review request arrives, unless deep in focused coding. A typical change should complete multiple review rounds in a single day
+- **Prioritize fast individual responses** over quick final approval. Quick feedback reduces frustration even if multiple rounds are needed
+- **Large changes:** Ask the author to split them rather than reviewing one massive changeset
+
+## Handling Disagreements
+
+When resolving review disputes, apply this hierarchy:
+
+1. **Technical facts and data** override opinions and preferences
+2. **Style guides** are the absolute authority on style matters
+3. **Software design** must be evaluated on engineering principles, not personal preference
+4. **Codebase consistency** is acceptable if it doesn't degrade overall health
+
+**Don't accept "I'll clean it up later."** Experience shows deferred cleanup rarely happens. Require cleanup before submission unless it's a genuine emergency. If surrounding issues can't be addressed in this change, require filing a bug with self-assignment.
+
+## Honesty in Review
+
+When reviewing code — whether written by you, another agent, or a human:
+
+- **Don't rubber-stamp.** "LGTM" without evidence of review helps no one.
+- **Don't soften real issues.** "This might be a minor concern" when it's a bug that will hit production is dishonest.
+- **Quantify problems when possible.** "This N+1 query will add ~50ms per item in the list" is better than "this could be slow."
+- **Push back on approaches with clear problems.** Sycophancy is a failure mode in reviews. If the implementation has issues, say so directly and propose alternatives.
+- **Accept override gracefully.** If the author has full context and disagrees, defer to their judgment. Comment on code, not people — reframe personal critiques to focus on the code itself.
+
+## Dependency Discipline
+
+Part of code review is dependency review:
+
+**Before adding any dependency:**
+1. Does the existing stack solve this? (Often it does.)
+2. How large is the dependency? (Check bundle impact.)
+3. Is it actively maintained? (Check last commit, open issues.)
+4. Does it have known vulnerabilities? (`npm audit`)
+5. What's the license? (Must be compatible with the project.)
+
+**Rule:** Prefer standard library and existing utilities over new dependencies. Every dependency is a liability.
+
+**Upgrading an existing dependency** is a code change like any other, and the riskiest upgrades are the ones merged in bulk with a message like "bump deps." Review them with the same discipline:
+
+1. **Read the changelog, not just the version number.** Semver is a promise the maintainer may not have kept — a "patch" can carry a behavioral change. For a major bump, read the migration notes and find what breaks.
+2. **One dependency per change.** Upgrade and merge them individually (or in small related groups). When a bulk bump breaks the build, you've lost which package did it; a single-package change makes the cause obvious and the revert clean.
+3. **Let the tests decide.** The upgrade is verified by a green suite before *and* after, not by "it installed." If coverage around the dependency's behavior is thin, that gap is the real finding — add a test first.
+4. **Mind the transitive graph.** Most installed packages are ones nobody chose directly. Review the lockfile diff, not just `package.json`; a single direct bump can pull in dozens of indirect changes.
+5. **Keep the lockfile honest.** Commit it, review its diff, and never hand-edit it. The lockfile is the thing that actually pins what ships.
+
+For triaging `npm audit` findings and supply-chain risk (typosquatting, compromised maintainers), follow the `security-and-hardening` skill — this section covers the upgrade *workflow*, that one covers the security verdict.
+
+## The Review Checklist
+
+```markdown
+## Review: [PR/Change title]
+
+### Context
+- [ ] I understand what this change does and why
+
+### Correctness
+- [ ] Change matches spec/task requirements
+- [ ] Edge cases handled
+- [ ] Error paths handled
+- [ ] Tests cover the change adequately
+
+### Readability
+- [ ] Names are clear and consistent
+- [ ] Logic is straightforward
+- [ ] No unnecessary complexity
+
+### Architecture
+- [ ] Follows existing patterns
+- [ ] No unnecessary coupling or dependencies
+- [ ] Appropriate abstraction level
+- [ ] Refactors reduce complexity rather than relocate it
+- [ ] No feature logic in shared modules; file stays within a healthy size
+
+### Security
+- [ ] No secrets in code
+- [ ] Input validated at boundaries
+- [ ] No injection vulnerabilities
+- [ ] Auth checks in place
+- [ ] External data sources treated as untrusted
+
+### Performance
+- [ ] No N+1 patterns
+- [ ] No unbounded operations
+- [ ] Pagination on list endpoints
+
+### Verification
+- [ ] Tests pass
+- [ ] Build succeeds
+- [ ] Manual verification done (if applicable)
+
+### Verdict
+- [ ] **Approve** — Ready to merge
+- [ ] **Request changes** — Issues must be addressed
+```
+## See Also
+
+- For detailed security review guidance, see `../../references/security-checklist.md`
+- For performance review checks, see `../../references/performance-checklist.md`
+
+## Common Rationalizations
+
+| Rationalization | Reality |
+|---|---|
+| "It works, that's good enough" | Working code that's unreadable, insecure, or architecturally wrong creates debt that compounds. |
+| "I wrote it, so I know it's correct" | Authors are blind to their own assumptions. Every change benefits from another set of eyes. |
+| "We'll clean it up later" | Later never comes. The review is the quality gate — use it. Require cleanup before merge, not after. |
+| "AI-generated code is probably fine" | AI code needs more scrutiny, not less. It's confident and plausible, even when wrong. |
+| "The tests pass, so it's good" | Tests are necessary but not sufficient. They don't catch architecture problems, security issues, or readability concerns. |
+| "The refactor makes it cleaner" | Relocating complexity isn't reducing it. If the reader still holds the same number of concepts, the structure didn't improve — look for the version where branches disappear. |
+| "It's only a small addition to this file" | Small diffs still push files past a healthy size and bolt branches onto unrelated flows. Judge the resulting structure, not the diff size. |
+| "It's just a version bump" | A bump is a behavior change you didn't write. Read the changelog; semver doesn't guarantee no breakage. |
+| "I'll upgrade everything in one PR to save time" | A bulk bump that breaks the build hides which package did it. One dependency per change keeps the cause and the revert clean. |
+
+## Red Flags
+
+- PRs merged without any review
+- Review that only checks if tests pass (ignoring other axes)
+- "LGTM" without evidence of actual review
+- Security-sensitive changes without security-focused review
+- Large PRs that are "too big to review properly" (split them)
+- No regression tests with bug fix PRs
+- Review comments without severity labels — makes it unclear what's required vs optional
+- Accepting "I'll fix it later" — it never happens
+- A refactor that moves code around without reducing the number of concepts a reader must hold
+- A change that grows an already-large file instead of decomposing it
+- New conditionals scattered into unrelated code paths (a missing abstraction)
+- A bespoke helper that duplicates an existing canonical one, or feature logic placed in a shared module
+- A bulk "bump dependencies" PR with no changelog review and no per-package isolation
+- A lockfile change that's hand-edited, uncommitted, or merged without reviewing its diff
+
+## Verification
+
+After review is complete:
+
+- [ ] All Critical issues are resolved
+- [ ] All Required (no-prefix) changes are resolved or explicitly deferred with justification
+- [ ] Tests pass
+- [ ] Build succeeds
+- [ ] The verification story is documented (what changed, how it was verified)
+- [ ] Dependency upgrades were reviewed against their changelog, isolated per package, and verified by a green suite with the lockfile diff reviewed
+
+**Presumptive blockers:** surface and propose the simpler design for each of these; escalate to Required only when the change actively makes structure worse: a refactor that relocates complexity instead of reducing it; a change that pushes a file past the size boundary with no decomposition; feature logic added to a shared module; a near-duplicate of an existing canonical helper; a silent fallback that hides an unclear invariant.
+# Coding Workflow and Review
+Read this when: planning a feature, writing or debugging code, reviewing a diff or PR, committing/shipping, deciding whether to get a second-model review, or choosing between superpowers and the portable methodology skills.
+
+Rule of thumb: methodology skills are prompts, not tools. Load ONE per stage, only when the task warrants it (see [[TOOL-ROUTING]]). Do not run the whole chain on small edits.
+
+## Pick the tool (first match wins)
+| Need | Use | Kind | Available in |
+|---|---|---|---|
+| Unclear idea / requirements before any code | `skill:superpowers:brainstorming` (Claude); else `skill:engineering-checklists→grill-me` | plugin-skill / skill | Claude / all |
+| Written spec for a new feature or project | `skill:engineering-checklists→spec-driven-development` | skill | all |
+| Break a spec into ordered tasks | `skill:superpowers:writing-plans` (Claude); else `skill:engineering-checklists→planning-and-task-breakdown` | plugin-skill / skill | Claude / all |
+| Track tasks, dependencies, next work across sessions | `mcp:taskmaster-ai` (no rival task DB; ~45 tools, no recorded use, load on demand) | MCP | Claude, Codex (as `taskmaster_ai`), Prime |
+| Unfamiliar code: callers, impact, symbols | `mcp:gitnexus` first, then `cli:graphify`; `mcp:serena` for LSP-backed rename/edit | MCP / CLI | gitnexus = all except domni-headless; serena = Claude, Codex, Prime |
+| Implement a multi-file plan in thin slices | `skill:engineering-checklists→incremental-implementation` | skill | all |
+| Execute a written plan (Claude) | `skill:superpowers:executing-plans`; parallel independent tasks: `skill:superpowers:subagent-driven-development` | plugin-skill | Claude only |
+| Guided new feature with explorer/architect/reviewer agents | `skill:feature-dev:feature-dev` | plugin-skill | Claude only |
+| Behavior change or bug fix with proof | `skill:superpowers:test-driven-development` (Claude); else hub `skill:engineering-checklists→test-driven-development` | skill | all |
+| Bug, failing test, unexpected behavior | `skill:superpowers:systematic-debugging` (Claude); else hub `skill:engineering-checklists→debugging-and-error-recovery` | skill | all |
+| Before adding abstraction/dependency/service; trim bloat | `skill:ponytail:ponytail`; review a diff for deletable code: `skill:ponytail:ponytail-review` | plugin-skill | Claude only |
+| Portable "surgical, no overbuild" guard | `skill:engineering-checklists→karpathy-guidelines` | skill | all |
+| Refactor for clarity, behavior unchanged | `skill:engineering-checklists→code-simplification` | skill | all |
+| Review own diff or a PR (single pass, multi-axis) | `skill:engineering-checklists→code-review-and-quality` (portable); Claude PR with bots: `skill:code-review:code-review` | skill / plugin-skill | all / Claude |
+| Deep PR review with specialist agents (tests, silent failures, types, comments) | `skill:pr-review-toolkit:review-pr` | plugin-skill | Claude only |
+| Independent second-model review of a diff | `cli:codex` (`codex review`), or `(archived) gstack-codex` from Claude | CLI / skill | any harness with Bash (codex binary) |
+| Security-relevant diff | `skill:differential-review:differential-review`, then `skill:fp-check:fp-check` on findings | plugin-skill | Claude only |
+| Before claiming done | `skill:superpowers:verification-before-completion` (Claude); else the Verify section below | plugin-skill | Claude only |
+| Commit / branch / PR hygiene | `skill:engineering-checklists→git-workflow-and-versioning` (portable); Claude one-shot: `skill:commit-commands:commit-push-pr` | skill / plugin-skill | all / Claude |
+| Ship pipeline (merge base, test, changelog, PR) | `(archived) gstack-ship` only where gstack is already adopted | skill | all (hub) |
+
+## Default path
+1. Context: `mcp:gitnexus` context/impact on the symbols you will touch; read only targeted files. Check prior decisions in the vault first (policy in [[TOOL-ROUTING]]).
+2. If the request is vague: brainstorm/grill, then a short spec. If it is clear and small, skip to step 4.
+3. Plan: write a task list (`skill:engineering-checklists→planning-and-task-breakdown` or `skill:superpowers:writing-plans`). Persist only multi-session work in `mcp:taskmaster-ai`.
+4. Implement in thin slices with a failing test first for logic/bug changes (`skill:engineering-checklists→test-driven-development`). Apply `skill:ponytail:ponytail` (Claude) or `skill:engineering-checklists→karpathy-guidelines` (others) before adding any abstraction.
+5. Verify (section below), then self-review the diff with `skill:engineering-checklists→code-review-and-quality`.
+6. High-impact, security-sensitive or hard-to-reverse change: get an independent review (next section). Do not use the implementer as the reviewer.
+7. Commit with `skill:engineering-checklists→git-workflow-and-versioning` conventions; open PR only when asked.
+
+## When an alternative wins
+- Portable hub methodology skill -> any non-Claude harness (Codex, Prime, domni, agy): plugin skills do not exist there. In Claude both versions are listed; prefer superpowers (the only ones with real use: brainstorming, writing-plans, executing-plans), treat the hub twins as duplicates.
+- `skill:feature-dev:feature-dev` -> a large feature in an unfamiliar codebase where parallel explorer/architect agents pay off; over-heavy for small changes.
+- `skill:pr-review-toolkit:review-pr` -> broad PR needing test-coverage, silent-failure and type-design checks; `skill:code-review:code-review` -> quick PR pass; `skill:engineering-checklists→code-review-and-quality` -> no plugin available.
+- `cli:codex` review -> independent family for architecture, security-sensitive or high-impact code. Run it on the diff, e.g. `codex review --uncommitted` or `codex review --base main` (flags from `codex review --help`, CLI 0.164; verify flags before scripting). Delegate a bounded task with `cli:delegate` (`codex-luna|codex-terra|codex-sol|glm|local`); the caller still integrates and verifies.
+- `skill:engineering-checklists→doubt-driven-development` -> a plan/decision where hidden failure modes matter more than speed (fresh-context adversarial pass).
+- `skill:engineering-checklists→constraint-driven-development` -> a project needing a written quality bar (CONSTRAINTS.md) that agents must not lower.
+- `skill:engineering-checklists→source-driven-development` -> implementation against a library API; pair with `mcp:context7` for current docs.
+- gstack subset worth keeping (rest is on-demand): `(archived) gstack-autoplan` (only one with real use), `(archived) gstack-review`, `(archived) gstack-investigate`, `(archived) gstack-qa`, `(archived) gstack-ship`, `(archived) gstack-careful` / `(archived) gstack-guard` / `(archived) gstack-freeze` (destructive-command and directory-scope guards). Prefer the non-gstack equivalent above unless gstack is already set up for that repo.
+- `skill:ralph-loop:ralph-loop` -> an unattended iterate-until-tests-pass loop on a well-specified, mechanically verifiable task; cancel with `skill:ralph-loop:cancel-ralph`. Needs a hard completion condition.
+- `skill:ponytail:ponytail-audit` / `skill:ponytail:ponytail-debt` -> whole-repo over-engineering sweep / ledger of `ponytail:` comments.
+- `skill:caveman:caveman-review` or `skill:caveman:caveman-commit` -> only when terse output is wanted; not a quality tool.
+
+## Do not use / known broken
+- Do not run every methodology skill per task (explicitly rejected in [[TOOL-ROUTING]]); do not stack superpowers and a hub twin on the same stage.
+- Do not use `mcp:taskmaster-ai` as a spec store or second database; requirements belong in the spec file.
+- Do not claim an external reviewer approved work unless `codex review` (or equivalent) actually ran on the real diff ([[MODEL-ROUTING]]).
+- `mcp:code-review-graph` is named in policy but is configured only in Codex, not Claude: use `mcp:gitnexus` detect_changes/impact in Claude (`cli:engineering-brain-health` reports it OK in Codex).
+- `skill:gstack-*` beyond the subset above: 54 entries, near-zero use, repo has local patches; do not delete or regenerate.
+- Kept-but-stale harnesses (Kimi) are not review options. Removed: Gemini CLI, OpenCode, aider, Qwen Code, Grok.
+- Plugin skills (`superpowers`, `ponytail`, `pr-review-toolkit`, `feature-dev`, `ralph-loop`, `commit-commands`) are invisible outside Claude Code; a Codex/Prime/Hermes agent must use the hub equivalents.
+- Never push, open a PR or post review comments without the user's ask.
+
+## Verify the result
+- Run the project's own tests, type-check, lint and build; paste the command and result, never assume.
+- Behavior change: the new test fails before the fix and passes after.
+- Public API or shared symbol: `mcp:gitnexus` impact/detect_changes shows no unreviewed callers.
+- Frontend: assert in a browser (`skill:browser-and-computer-use→playwright-cli`), not just a build pass.
+- Security-sensitive: differential review plus `skill:fp-check:fp-check` before reporting; dynamic testing needs explicit authorization.
+- Independent review ran: quote the reviewer command and its findings; address or explicitly reject each.
+
+## Related
+[[INDEX]] [[TOOL-ROUTING]] [[MODEL-ROUTING]] [[HARNESS-INTEGRATION]] [[local-model-routing]] [[github-as-filesystem]]
+
+exec
+/bin/zsh -lc "nl -ba research/probes/present_probe.swift | sed -n '610,773p'" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+   610	
+   611	// ---------- window ----------
+   612	final class KeyWindow: NSWindow { override var canBecomeKey: Bool { true } }
+   613	let app = NSApplication.shared
+   614	
+   615	// ---------- display mode (--display-mode): app-scoped only (.forAppOnly: reverts when this process exits) ----------
+   616	func builtinDisplayID() -> CGDirectDisplayID? {
+   617	    var ids = [CGDirectDisplayID](repeating: 0, count: 16); var n: UInt32 = 0
+   618	    guard CGGetActiveDisplayList(16, &ids, &n) == .success else { return nil }
+   619	    return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
+   620	}
+   621	func screenID(_ s: NSScreen) -> CGDirectDisplayID? { (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+   622	/// The display everything uses, resolved once: --screen S = the NSScreen whose localizedName contains S (case-insensitive); default = built-in, else main.
+   623	let selID: CGDirectDisplayID = {
+   624	    if screenArg.isEmpty { return builtinDisplayID() ?? CGMainDisplayID() }
+   625	    if let s = NSScreen.screens.first(where: { $0.localizedName.localizedCaseInsensitiveContains(screenArg) }), let id = screenID(s) { return id }
+   626	    die("no screen matching \"\(screenArg)\"; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", "))
+   627	}()
+   628	func modeText(_ m: CGDisplayMode) -> String {
+   629	    String(format: "%dx%d pt, %dx%d px, %.3f Hz", m.width, m.height, m.pixelWidth, m.pixelHeight, m.refreshRate)
+   630	}
+   631	/// Returns the text for the report. Prints "DISPLAY MODE NOT APPLIED: <reason>" and returns "keep (NOT APPLIED: <reason>) ..." on any failure.
+   632	func applyDisplayMode(_ which: String) -> String {
+   633	    let id = selID
+   634	    let curMode = CGDisplayCopyDisplayMode(id)
+   635	    let cur = curMode.map(modeText) ?? "unknown"
+   636	    var switched = false                       // set once CGCompleteDisplayConfiguration succeeded: the display may no longer be in `cur`
+   637	    func fail(_ why: String) -> String {
+   638	        print("DISPLAY MODE NOT APPLIED: \(why)")
+   639	        // An explicit hz:<rate> run never measures at an unverified rate: stop here (an app-only switch reverts when this process exits).
+   640	        if hzTarget != nil { die("--display-mode \(which) not verified: \(why); " + (switched ? "the display may be in a different mode now (app-only, reverts at exit)" : "display left in \(cur)")) }
+   641	        return "NOT APPLIED (\(why)); running in the current mode \(cur)"
+   642	    }
+   643	    if which == "keep" { return "keep: current mode \(cur)" }
+   644	    let opts = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+   645	    guard let all = CGDisplayCopyAllDisplayModes(id, opts) as? [CGDisplayMode] else { return fail("CGDisplayCopyAllDisplayModes returned nothing") }
+   646	    if which == "list" {
+   647	        print("current: \(cur)")
+   648	        for m in all { print("mode: \(modeText(m)) usableForDesktopGUI=\(m.isUsableForDesktopGUI()) ioFlags=0x\(String(m.ioFlags, radix: 16))") }
+   649	        print("(\(all.count) modes in total)")
+   650	        return "list"
+   651	    }
+   652	    let want: Double, cands: [CGDisplayMode], offers: String
+   653	    if let hz = hzTarget {                     // hz:<rate>: same point AND pixel size as now, desktop-usable only; refreshRate 0 = unknown never matches
+   654	        want = hz
+   655	        guard let cm = curMode else { return fail("the current mode cannot be read") }
+   656	        let same = all.filter { $0.width == cm.width && $0.height == cm.height && $0.pixelWidth == cm.pixelWidth && $0.pixelHeight == cm.pixelHeight }
+   657	        cands = same.filter { abs($0.refreshRate - hz) <= 0.01 && $0.isUsableForDesktopGUI() }
+   658	        offers = same.map(modeText).joined(separator: "; ")
+   659	    } else {
+   660	        guard CGDisplayIsBuiltin(id) != 0 else { return fail("no built-in display is active") }
+   661	        let native = all.filter { $0.pixelWidth == 3456 && $0.pixelHeight == 2234 }
+   662	        want = which == "native120" ? 120.0 : 59.94
+   663	        cands = native.filter { abs($0.refreshRate - want) <= 0.01 }
+   664	        offers = native.map(modeText).joined(separator: "; ")
+   665	    }
+   666	    // Prefer the HiDPI mode (e.g. 1728x1117 pt at 2x) over a 1x mode with the same pixel size.
+   667	    guard let mode = hzTarget != nil ? cands.first : (cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? cands.first) else {
+   668	        return fail((hzTarget != nil ? "no desktop-usable mode at \(want) Hz with the current point and pixel size (refreshRate 0 = unknown, never matched)" : "no 3456x2234 px mode at \(want) Hz") + "; the display offers" + (hzTarget != nil ? " at that size: " : ": ") + offers)
+   669	    }
+   670	    var cfg: CGDisplayConfigRef?
+   671	    let b = CGBeginDisplayConfiguration(&cfg)
+   672	    guard b == .success, let cfg else { return fail("CGBeginDisplayConfiguration error \(b.rawValue)") }
+   673	    let c = CGConfigureDisplayWithDisplayMode(cfg, id, mode, nil)
+   674	    guard c == .success else { CGCancelDisplayConfiguration(cfg); return fail("CGConfigureDisplayWithDisplayMode error \(c.rawValue)") }
+   675	    let d = CGCompleteDisplayConfiguration(cfg, .forAppOnly)
+   676	    guard d == .success else { return fail("CGCompleteDisplayConfiguration error \(d.rawValue)") }
+   677	    switched = true
+   678	    RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.5))   // let AppKit's screen list follow the change before the window is made
+   679	    guard let now = CGDisplayCopyDisplayMode(id) else { return fail("CGDisplayCopyDisplayMode returned nil after the change") }
+   680	    let applied = modeText(now)
+   681	    print("display mode requested: \(modeText(mode))")
+   682	    print("display mode applied (read back): \(applied)")
+   683	    let sizeOff = now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || (hzTarget != nil && (now.width != mode.width || now.height != mode.height))
+   684	    if sizeOff || abs(now.refreshRate - want) > 0.01 {
+   685	        return fail("read-back mode is \(applied) (refresh 0 = unknown), not \(mode.width)x\(mode.height) pt, \(mode.pixelWidth)x\(mode.pixelHeight) px at \(want) Hz")
+   686	    }
+   687	    return "\(which): \(applied) (was \(cur))"
+   688	}
+   689	// A locked screen or a sleeping display stops the display link after a few callbacks and makes the mode switch fail (error 1014): refuse to measure.
+   690	if fullWindow || (displayModeArg != "keep" && displayModeArg != "list") {
+   691	    let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+   692	    if locked || CGDisplayIsAsleep(selID) != 0 { die("screen is locked or the display is asleep: unlock the Mac and run again") }
+   693	}
+   694	// Display sleep is 1 min on this Mac and a run has no user input: hold the display awake for this process only (no system setting is changed).
+   695	let awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "present_probe run")
+   696	let displayModeNote = applyDisplayMode(displayModeArg)
+   697	if displayModeArg == "list" { exit(0) }
+   698	
+   699	// One display ID (selID) serves the guard, the mode read/switch, the window, the drawable and the display link. Looked up again here because a mode switch can
+   700	// replace the NSScreen; no fallback to the main screen.
+   701	guard let screen = NSScreen.screens.first(where: { screenID($0) == selID }) else { die("no NSScreen for display \(selID) after the mode change; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", ")) }
+   702	let screenName = screen.localizedName
+   703	let screenMode = CGDisplayCopyDisplayMode(screenID(screen) ?? selID)
+   704	let screenInfo = String(format: "name=%@ displayID=%u pixels=%dx%d refresh=%.3f Hz", screenName, screenID(screen) ?? selID, screenMode?.pixelWidth ?? 0, screenMode?.pixelHeight ?? 0, screenMode?.refreshRate ?? 0)
+   705	print("display mode: \(displayModeNote)")
+   706	print("selected screen: \(screenInfo)")
+   707	print("screen: frame=\(screen.frame) scale=\(screen.backingScaleFactor) maxFPS=\(screen.maximumFramesPerSecond) minRefresh=\(screen.minimumRefreshInterval * 1000) ms maxRefresh=\(screen.maximumRefreshInterval * 1000) ms granularity=\(screen.displayUpdateGranularity * 1000) ms safeTop=\(screen.safeAreaInsets.top) pt")
+   708	
+   709	let layer = CAMetalLayer()
+   710	layer.device = device
+   711	layer.pixelFormat = .bgra8Unorm
+   712	layer.framebufferOnly = true
+   713	layer.displaySyncEnabled = true
+   714	layer.presentsWithTransaction = false
+   715	layer.maximumDrawableCount = drawablesArg
+   716	layer.isOpaque = true
+   717	layer.colorspace = colorspaceArg == "none" ? nil : CGColorSpace(name: colorspaceArg == "p3" ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
+   718	layer.allowsNextDrawableTimeout = true
+   719	layer.contentsScale = screen.backingScaleFactor
+   720	// Drawable is always full-screen pixel size so GPU cost matches the real app even in the small window.
+   721	layer.drawableSize = CGSize(width: screen.frame.width * screen.backingScaleFactor, height: screen.frame.height * screen.backingScaleFactor)
+   722	if !drawableArg.isEmpty { let p = drawableArg.split(separator: "x").map { Double($0)! }; layer.drawableSize = CGSize(width: p[0], height: p[1]) }
+   723	
+   724	let window: NSWindow
+   725	if fullWindow {
+   726	    app.setActivationPolicy(.regular)
+   727	    window = KeyWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+   728	    window.level = .mainMenu + 1
+   729	    window.backgroundColor = .black
+   730	} else {
+   731	    app.setActivationPolicy(.accessory)
+   732	    window = NSPanel(contentRect: NSRect(x: screen.frame.minX + 40, y: screen.frame.minY + 40, width: 432, height: 279), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+   733	    window.title = "present_probe"
+   734	}
+   735	let view = NSView(frame: window.contentLayoutRect)
+   736	view.layer = layer            // layer-hosting view: set layer first, then wantsLayer
+   737	view.wantsLayer = true
+   738	window.contentView = view
+   739	if fullWindow { window.makeKeyAndOrderFront(nil); window.orderFrontRegardless(); app.activate(ignoringOtherApps: true) } else { window.orderFrontRegardless() }
+   740	
+   741	let renderer = Renderer()
+   742	let link: CAMetalDisplayLink? = vsyncMode ? nil : CAMetalDisplayLink(metalLayer: layer)   // --mode vsync: no CAMetalDisplayLink on this layer
+   743	var vsyncLink: CADisplayLink?
+   744	if let link {
+   745	    print("link defaults: preferredFrameLatency=\(link.preferredFrameLatency) range=\(link.preferredFrameRateRange) drawableCount=\(layer.maximumDrawableCount)")
+   746	    link.delegate = renderer
+   747	    link.preferredFrameRateRange = CAFrameRateRange(minimum: linkHz, maximum: linkHz, preferred: linkHz)
+   748	    if latencyArg >= 0 { link.preferredFrameLatency = latencyArg }
+   749	}
+   750	if vsyncMode {
+   751	    let dl = screen.displayLink(target: renderer, selector: #selector(Renderer.vsyncTick(_:)))
+   752	    dl.preferredFrameRateRange = CAFrameRateRange(minimum: linkHz, maximum: linkHz, preferred: linkHz)
+   753	    vsyncLink = dl
+   754	    print("vsync link: CADisplayLink from NSScreen, range=\(dl.preferredFrameRateRange) drawableCount=\(layer.maximumDrawableCount)")
+   755	    if arg("runloop", "thread") == "main" {
+   756	        renderer.linkThread = Thread.main
+   757	        dl.add(to: .main, forMode: .common)
+   758	    } else {
+   759	        let thread = Thread {
+   760	            renderer.linkThread = Thread.current
+   761	            dl.add(to: .current, forMode: .common)
+   762	            RunLoop.current.run()
+   763	        }
+   764	        thread.name = "present"; thread.qualityOfService = .userInteractive
+   765	        thread.start()
+   766	    }
+   767	} else if nextMode {
+   768	    link!.invalidate()   // exactly once: a second invalidate() crashed (SIGSEGV in CAMetalLayerSetMetalLinkToken, measured 2026-11-19)
+   769	    let thread = Thread { renderer.loopNextDrawable(layer) }
+   770	    thread.name = "present"; thread.qualityOfService = .userInteractive
+   771	    thread.start()
+   772	} else if arg("runloop", "thread") == "main" {
+   773	    renderer.linkThread = Thread.main
+
+exec
+/bin/zsh -lc "rg -n '\\| T3 |\\| \\*\\*T3' plan/PLAN.md" in /Users/parthsingh/Developer/ps5-framegen
+exec
+/bin/zsh -lc "rg -n 'hzTarget|displayLink\\(|display-mode|func die|NSScreen\\.|windowArg' research/probes/present_probe.swift" in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 0ms:
+68:| T3 | Sonnet 5.5 | P | none; `present_probe --screen "LG" --display-mode hz:59.94 --mode vsync --render-delay-ms 8 --drain-ms 2 --source counter --window full --seconds 300` (on the LG, per section 11; Astra T3-prep review finding 4) with OBS encoding → report | p50 ≤ 26, p99 ≤ 30, ≤ 1 glitch per 15 s | Astra |
+
+ succeeded in 0ms:
+7://          [--source index|counter] [--display-mode keep|list|native120|native5994|hz:<rate>] [--screen <name substring>] [--slots-csv <path>]
+15://   --mode vsync      (needs --source counter) no CAMetalDisplayLink. A CADisplayLink from the chosen NSScreen (displayLink(target:selector:)), range = --link-hz, is added
+29://                     the CADisplayLink (screen.displayLink), the drawable size, the locked-screen guard and --display-mode. No match: FATAL with the list of screens.
+30://   --display-mode    keep (default) leaves the display alone. native120 / native5994 switch the built-in display to its 3456x2234 mode at 120 / 59.94 Hz
+56:func die(_ s: String) -> Never { print("FATAL: \(s)"); exit(1) }
+80:let displayModeArg = arg("display-mode", "keep")
+144:let hzTarget: Double? = displayModeArg.hasPrefix("hz:") ? Double(displayModeArg.dropFirst(3)) : nil
+145:if !["keep", "native120", "native5994", "list"].contains(displayModeArg) && !(hzTarget.map { $0 > 0 } ?? false) { die("--display-mode must be keep, list, native120, native5994 or hz:<rate> (got \(displayModeArg))") }
+615:// ---------- display mode (--display-mode): app-scoped only (.forAppOnly: reverts when this process exits) ----------
+625:    if let s = NSScreen.screens.first(where: { $0.localizedName.localizedCaseInsensitiveContains(screenArg) }), let id = screenID(s) { return id }
+626:    die("no screen matching \"\(screenArg)\"; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", "))
+640:        if hzTarget != nil { die("--display-mode \(which) not verified: \(why); " + (switched ? "the display may be in a different mode now (app-only, reverts at exit)" : "display left in \(cur)")) }
+653:    if let hz = hzTarget {                     // hz:<rate>: same point AND pixel size as now, desktop-usable only; refreshRate 0 = unknown never matches
+667:    guard let mode = hzTarget != nil ? cands.first : (cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? cands.first) else {
+668:        return fail((hzTarget != nil ? "no desktop-usable mode at \(want) Hz with the current point and pixel size (refreshRate 0 = unknown, never matched)" : "no 3456x2234 px mode at \(want) Hz") + "; the display offers" + (hzTarget != nil ? " at that size: " : ": ") + offers)
+683:    let sizeOff = now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || (hzTarget != nil && (now.width != mode.width || now.height != mode.height))
+701:guard let screen = NSScreen.screens.first(where: { screenID($0) == selID }) else { die("no NSScreen for display \(selID) after the mode change; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", ")) }
+751:    let dl = screen.displayLink(target: renderer, selector: #selector(Renderer.vsyncTick(_:)))
+907:    print("config: mode=\(modeArg) present=\(vsyncMode ? presentArg : "n/a") render-delay-ms=\(renderDelayMs) colorspace=\(colorspaceArg) min-duration=\(minDuration) link-hz=\(linkHz) present-every=\(presentEvery) latency=\(link.map { "\($0.preferredFrameLatency)" } ?? "n/a") drawables=\(layer.maximumDrawableCount) at-time=\(atTime) hud=\(hud.visible.load(ordering: .relaxed)) window=\(fullWindow ? "full" : "small") drawable=\(Int(layer.drawableSize.width))x\(Int(layer.drawableSize.height)) scaler=\(useScaler) picture=\(videoPath.isEmpty ? "synthetic" : "video") source=\(sourceArg) display-mode=\(displayModeArg)")
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+mcp: serena/initial_instructions started
+mcp: serena/initial_instructions (completed)
+exec
+/bin/zsh -lc 'xcrun swiftc -frontend -parse research/probes/present_probe.swift' in /Users/parthsingh/Developer/ps5-framegen
+ succeeded in 2490ms:
+xcrun: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
+xcrun: error: couldn't create cache file '/tmp/xcrun_db-9vlZsAnr' (errno=Operation not permitted)
+2026-11-28 09:51:41.535 xcodebuild[13905:15740484]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-11-28 09:51:41.681 xcodebuild[13905:15740483] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+2026-11-28 09:51:42.186 xcodebuild[13916:15740543]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-11-28 09:51:42.319 xcodebuild[13916:15740541] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+xcrun: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
+xcrun: error: couldn't create cache file '/tmp/xcrun_db-VU16ybMi' (errno=Operation not permitted)
+2026-11-28 09:51:42.810 xcodebuild[13927:15740596]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-11-28 09:51:42.937 xcodebuild[13927:15740588] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+1. **Closed.** The probe resolves one display ID, uses it for the sleep guard and mode switch, and exits if that ID disappears. The window, drawable, and display link use the matched screen. [present_probe.swift:623](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:623) · [692](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:692) · [701](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:701) · [751](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:751)
+2. **Closed.** `hz:` requires a desktop-usable candidate matching the current point and pixel dimensions. Read-back checks both dimensions before measurement. [present_probe.swift:656](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:656) · [683](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:683)
+3. **Not closed.** `hz:59.94` now aborts on an unknown rate, but `hz:0.005` passes argument validation. A desktop-usable mode reporting `0` Hz passes both the ±0.01 candidate filter and the read-back check, allowing a normal G1 result at an unknown rate. [present_probe.swift:145](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:145) · [657](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:657) · [684](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:684)
+4. **Closed.** The T3 command explicitly selects `--screen "LG" --display-mode hz:59.94`. [PLAN.md:68](/Users/parthsingh/Developer/ps5-framegen/plan/PLAN.md:68)
+
+**New defects:** None found in the round-two diff.
+
+Accept: no
+tokens used
+34,552
+1. **Closed.** The probe resolves one display ID, uses it for the sleep guard and mode switch, and exits if that ID disappears. The window, drawable, and display link use the matched screen. [present_probe.swift:623](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:623) · [692](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:692) · [701](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:701) · [751](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:751)
+2. **Closed.** `hz:` requires a desktop-usable candidate matching the current point and pixel dimensions. Read-back checks both dimensions before measurement. [present_probe.swift:656](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:656) · [683](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:683)
+3. **Not closed.** `hz:59.94` now aborts on an unknown rate, but `hz:0.005` passes argument validation. A desktop-usable mode reporting `0` Hz passes both the ±0.01 candidate filter and the read-back check, allowing a normal G1 result at an unknown rate. [present_probe.swift:145](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:145) · [657](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:657) · [684](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:684)
+4. **Closed.** The T3 command explicitly selects `--screen "LG" --display-mode hz:59.94`. [PLAN.md:68](/Users/parthsingh/Developer/ps5-framegen/plan/PLAN.md:68)
+
+**New defects:** None found in the round-two diff.
+
+Accept: no

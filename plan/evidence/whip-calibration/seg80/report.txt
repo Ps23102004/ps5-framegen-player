@@ -1,0 +1,43 @@
+quality test: clip /Users/parthsingh/Developer/ps5-framegen/Player/out/live/segs/rec1_80_4k60.mov
+  3840x2160 nominal 60.000 fps, 15.05 s; output /Users/parthsingh/Developer/ps5-framegen/Player/out/quality/rec1_80_4k60-20261129-204855
+  mode FULL-STEP: consecutive distinct frames (A,B,C): alpha 1 prediction from (A,B) is scored against real C
+  cadence: 900 decoded frames, 341 distinct (MAD noise floor 0.0009, threshold 0.3495; gaps between distinct frames in 1/60 s slots -> count: 2:339 3:1)
+  WARNING: video export skipped (needs ffmpeg and a 1920x1080 or 3840x2160 clip)
+  decoded 900 frames, 339 pairs offered, 339 scored, 0 engine failures (nil without a fallback_* stat), 37 whole-frame fallbacks (nil with a fallback_* stat: scored as B held), in 12.3 s
+
+metrics: RGB per-channel PSNR (dB, 100 = identical), pooled RGB PSNR = from the mean of the three channel MSEs, SSIM on BT.709 luma (8x8 window, stride 4),
+         HUD PSNR = bottom-left and top-right 18% x 18% regions, pooled RGB. Pair class by luma MAD(B,C) on a 480x270 grid: static < 1, cut > 30, else moving.
+         'win' = predicted pooled PSNR strictly above repeat-B pooled PSNR; a pair where the engine returned B unchanged (fallback) is not a win.
+
+ALL pairs: n=339
+  repeat    : R 23.51 G 23.98 B 24.52 RGB 23.98 dB, SSIM 0.7600, HUD BL 25.16 TR 31.41 dB
+  predicted : R 27.79 G 28.29 B 28.64 RGB 28.22 dB, SSIM 0.8432, HUD BL 27.42 TR 35.01 dB
+  artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean 7201, p95 28044
+  gain RGB mean 4.24 dB, median 4.29, p10 0.00; SSIM gain 0.0831; wins 88.8%
+MOVING pairs: n=338
+  repeat    : R 23.48 G 23.94 B 24.49 RGB 23.95 dB, SSIM 0.7596, HUD BL 25.11 TR 31.37 dB
+  predicted : R 27.75 G 28.25 B 28.61 RGB 28.19 dB, SSIM 0.8428, HUD BL 27.38 TR 34.97 dB
+  artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean 7222, p95 28180
+  gain RGB mean 4.24 dB, median 4.29, p10 0.00; SSIM gain 0.0832; wins 88.8%
+static pairs: n=1
+  repeat    : R 35.13 G 35.77 B 35.88 RGB 35.58 dB, SSIM 0.9094, HUD BL 40.12 TR 44.64 dB
+  predicted : R 39.32 G 40.14 B 40.13 RGB 39.85 dB, SSIM 0.9535, HUD BL 43.09 TR 47.47 dB
+  artifact pixels (prediction worse than repeating B by > 32 codes) per million: mean 158, p95 158
+  gain RGB mean 4.26 dB, median 4.26, p10 4.26; SSIM gain 0.0441; wins 100.0%
+cut pairs: 0 pairs
+static pairs (info, no bar): n=1, mean pooled RGB gain 4.26 dB, 0 lose more than 3 dB, 0 held B
+forecastSync wall time per call (includes GPU wait, excludes readback): p50 4.11 ms, p99 14.81 ms, max 19.07 ms
+fallback coverage: 37 of 339 pairs (10.9%) returned B unchanged; Motion.stats deltas: fallback_saturated=37
+
+PASS  mean pooled RGB gain on moving pairs 4.24 dB (bar >= 1.0)
+FAIL  wins on moving pairs 88.8% (bar >= 90%)
+wrote 24 PNG crops ([repeat | predicted | real], 1:1 pixels, header band added on top) to /Users/parthsingh/Developer/ps5-framegen/Player/out/quality/rec1_80_4k60-20261129-204855
+  typical: pair 203 (frames 203,204 -> 205, t=6.80 s, repeat 21.42 dB, predicted 25.71 dB, gain 4.30 dB, class moving)
+  worst1: pair 248 (frames 248,249 -> 250, t=8.30 s, repeat 20.05 dB, predicted 18.29 dB, gain -1.75 dB, class moving)
+  worst2: pair 27 (frames 27,28 -> 29, t=0.93 s, repeat 22.11 dB, predicted 22.11 dB, gain 0.00 dB, class moving)
+  worst3: pair 28 (frames 28,29 -> 30, t=0.97 s, repeat 21.90 dB, predicted 21.90 dB, gain 0.00 dB, class moving)
+  worst4: pair 29 (frames 29,30 -> 31, t=1.00 s, repeat 21.66 dB, predicted 21.66 dB, gain 0.00 dB, class moving)
+  worst5: pair 30 (frames 30,31 -> 32, t=1.03 s, repeat 21.65 dB, predicted 21.65 dB, gain 0.00 dB, class moving)
+  smear1: pair 248 (frames 248,249 -> 250, t=8.30 s, repeat 20.05 dB, predicted 18.29 dB, gain -1.75 dB, class moving)
+  smear2: pair 246 (frames 246,247 -> 248, t=8.23 s, repeat 20.44 dB, predicted 23.87 dB, gain 3.43 dB, class moving)
+  smear3: pair 217 (frames 217,218 -> 219, t=7.27 s, repeat 20.16 dB, predicted 21.89 dB, gain 1.73 dB, class moving)

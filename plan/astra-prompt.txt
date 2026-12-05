@@ -1,0 +1,1 @@
+Read plan/BRIEF.md first and follow it exactly. Be economical: read RESULTS.md and README.md fully, but for large files (base/*/Sources/main.swift, research/probes/present_probe.swift) use grep to find the relevant parts instead of reading them whole. Do not read research/reviews or research/prompts. Write your plan as your final answer.

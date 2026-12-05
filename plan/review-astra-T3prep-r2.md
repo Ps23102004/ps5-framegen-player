@@ -1,0 +1,10 @@
+1. **Closed.** The probe resolves one display ID, uses it for the sleep guard and mode switch, and exits if that ID disappears. The window, drawable, and display link use the matched screen. [present_probe.swift:623](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:623) · [692](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:692) · [701](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:701) · [751](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:751)
+2. **Closed.** `hz:` requires a desktop-usable candidate matching the current point and pixel dimensions. Read-back checks both dimensions before measurement. [present_probe.swift:656](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:656) · [683](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:683)
+3. **Not closed.** `hz:59.94` now aborts on an unknown rate, but `hz:0.005` passes argument validation. A desktop-usable mode reporting `0` Hz passes both the ±0.01 candidate filter and the read-back check, allowing a normal G1 result at an unknown rate. [present_probe.swift:145](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:145) · [657](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:657) · [684](/Users/parthsingh/Developer/ps5-framegen/research/probes/present_probe.swift:684)
+4. **Closed.** The T3 command explicitly selects `--screen "LG" --display-mode hz:59.94`. [PLAN.md:68](/Users/parthsingh/Developer/ps5-framegen/plan/PLAN.md:68)
+
+**New defects:** None found in the round-two diff.
+
+Accept: no
+---
+Lead (Claude Opus 5.5) follow-up to finding 3, 2026-11-28: `hz:` now requires 20–500 Hz at argument validation; candidates and read-back reject `refreshRate <= 0` (present_probe.swift lines 145, 657, 684). Rebuilt with 0 errors; `hz:0.005` exits FATAL; pacer selftest fnv values unchanged. Not re-reviewed by Astra (three-line change).

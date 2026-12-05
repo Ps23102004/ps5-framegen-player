@@ -1,0 +1,11 @@
+**Image 2** has fewer artifacts.
+
+**Image 2 artifacts:**
+- Mild swirl/ripple texture on the left side of the tank top (subtle distortion on the flat white fabric)
+
+**Image 3 artifacts:**
+- Strong wavy contour-line swirls across the tank top (clear ripple/contour distortion on the flat white surface)
+- Distortion on the cap area (warped texture near the top)
+- Additional ripple/smear artifacts in the smoke region on the right side
+
+Image 3 shows significantly more pronounced wavy/contour-line artifacts, especially on the tank top, compared to the relatively cleaner Image 2.

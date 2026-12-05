@@ -1,0 +1,17 @@
+# Smooth60 0.8 verification
+
+## Live PS5 Pro and Elgato 4K S
+
+- Elgato Studio showed 2160p59 HDR on HDMI In and HDMI Out and 2160p60 SDR on the recording feed. Several seconds of motion in the direct capture contained roughly 30 distinct game frames per second inside the 60 Hz signal. The USB feed was 8-bit limited-range NV12.
+- During 20.28 seconds of movement, macOS counted 1,210 presented frames for the 720p interpolation path, averaging **59.66 displayed fps**. Smooth60 now calculates its Preview counter from the renderer's frame and drop counts. The Game rate tracks distinct capture frames and the Queued rate tracks submissions.
+- The original live recording averaged **46.13 fps** over 26.53 seconds. The faster preview prototype's live recording averaged **54.16 fps** over 22.42 seconds. Decoding both files showed new imagery on synthesized frames. The faster clip had 32 frame gaps above 25 ms, down from 222 in the earlier clip. These were different gameplay samples.
+- A 65 ms playback buffer gave the app time to receive the next source frame and generate the midpoint. That value excludes capture and screen delay. Controller-to-screen latency and long-session cadence with OBS remain unmeasured.
+
+## Release changes and tests
+
+- The release copies the source's original 4K luma and chroma bytes and generates each midpoint at 720p before scaling it to 3840×2160. The test checked every original pixel, verified that generated motion fell between the two originals, and verified the 30 and 29.97 fps timing and missed-deadline behavior.
+- The card tagged 4K frames at signal changes and omitted the tags on following frames. The app now carries the observed transfer, primaries and matrix forward to untagged frames of the same format. Those tags also reach the recorder. The Elgato 4K S sends tone-mapped SDR over USB on macOS and can pass through HDR10 over HDMI. [Elgato specifications](https://help.elgato.com/hc/en-us/articles/37196014096017-Elgato-Game-Capture-4K-S-Technical-Specifications)
+- The synthetic HEVC test file contained all 179 frames at 3840×2160 with 59.94 fps presentation spacing. The encoded color was limited-range SDR with the fixture's Elgato-style primaries and matrix.
+- An eight-second replay of the Elgato Studio gameplay recording passed through the release's duplicate filter, frame generator and HEVC recorder at source speed. The file contained all 479 submitted frames at 3840×2160, averaging **59.97 fps** with a 16.67 ms p95 frame interval. All 244 original frames passed a byte-for-byte comparison before encoding. All 235 generated frames differed from both neighboring originals in sampled luma. Long live recording sessions still need testing.
+- Elgato Studio sounded normal on this setup according to the user. The prior Smooth60 files also had continuous 48 kHz stereo AAC timestamps, which narrowed the complaint to live monitoring. The release uses a direct PCM audio engine keyed to the video buffer. Tests verified exact stereo sample values and continuous advancement of the Mac's audio render clock during muted playback. A fresh macOS Camera permission prompt held the updated app at startup. Speaker quality and in-game A/V sync still need live confirmation.
+- TwIL-8B drafted frame-generation and verification code. The release's FPS math uses cumulative deltas and was corrected during review and tested with normal, dropped, idle and reset cases.

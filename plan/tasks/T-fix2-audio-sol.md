@@ -1,0 +1,5 @@
+# Fix round 2: AudioOut.swift (owner: GPT 6.2 Sol)
+Your round-1 fix is integrated (unit PASS). Lead replay (FileSource colourA_4k60, 20 s, AudioOut -> "BlackHole 2ch"): underruns 19 (gen 2 run) and 8 (gen 1 run), down from 18/54. Your new log lines show the cause:
+`audio underrun | main extra 8.67 ms, A 0.10 ms, L 2.67 ms, V 7.66 ms, chunk lateness 6.77 ms` and `... A 0.42 ms, L 2.67 ms, V 4.67 ms, chunk lateness 8.96 ms`.
+So chunk lateness reaches ~9 ms while the floor is buffer (2.67) + 6 ms. Make the jitter margin adaptive: margin = clamp(peak-hold of observed chunk lateness over the last 3 s (slow decay, e.g. -1 ms per second) + 1.5 ms, 4 ms, 30 ms), floor = buffer + margin; grow immediately on a new peak, also bump the peak by 50% on each underrun (then decay). Same for the tee. Keep A3/A4 behaviour. Expose `var jitterMarginMs: Double` and include it in status. Keep selftest passing; add a case: lateness bursts up to 12 ms -> 0 underruns after the first second.
+Check: `Player/check.sh Sources/AudioOut.swift`. Final message: changes + checks.

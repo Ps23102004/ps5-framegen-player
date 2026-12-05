@@ -1,0 +1,10 @@
+You are GPT 6.2 Astra, reviewer. Read plan/BRIEF.md, then plan/plan-fable.md (a plan by Claude Fable 5.2 for the same brief). Your own earlier plan is plan/plan-astra.md; use it only for comparison. Read-only: build, run and edit nothing.
+
+Review plan-fable.md. For each claim that matters, check it against the cited file (research/RESULTS.md, base/codex-0.8/Sources/main.swift by line number, base/ps5audio-blackhole-stable.swift); use grep and targeted reads, not whole large files.
+Give:
+1. Findings: severity (blocker/major/minor), section, what is wrong with evidence (file:line or arithmetic), smallest fix.
+2. Specifically decide, with your own arithmetic: does frame generation add 16.7 ms or 33.4 ms over real-only on a 59.94 Hz display with 29.97 fps distinct frames, as a function of midpoint compute time and clock phase? Fable says 16.7 when compute fits before the next pick point.
+3. Audio source: open the Elgato audio in the app's own AVCaptureSession (Fable) vs read BlackHole (your plan). Which, and why, given the helper's ring (base/ps5audio-blackhole-stable.swift) and OBS.
+4. Where the two plans differ, which is better, point by point, in a table.
+5. Verdict line: "Fable plan acceptable as the base: yes / no", and the edits needed.
+Under 900 words. Label numbers measured (file) or estimate.

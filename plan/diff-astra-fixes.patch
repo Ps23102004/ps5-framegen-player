@@ -1,0 +1,150 @@
+--- Player/scratch-hdr/Pipeline.swift.bak-astra-2055	2026-11-29 20:55:37
++++ Player/Sources/Pipeline.swift	2026-11-29 20:55:37
+@@ -472,6 +472,7 @@
+             cancelArmedLocked()
+             presenter.invalidate(epoch)
+             motion.invalidate(epoch)
++            for p in deferred { p.lease.release() }; deferred.removeAll()   // pre-fault reals must not come back (Astra P1)
+             gate.unlock()
+             endSlots(hostNow())
+             prevDistinct = nil; prevGrid = []
+@@ -644,13 +645,16 @@
+         var whip = Double.nan
+         if interpOn {
+             let g = LumaGrid.grid(f.image, rowStep: 8, colStep: 4)   // 0.33 ms at 4K
+-            whip = LumaGrid.mad(prevGrid, g)   // nan on the first frame or after a size change
++            whip = LumaGrid.mad(prevGrid, g)   // nan on the first frame, after a size change or after interp was off
+             prevGrid = g
+-        }
++        } else { prevGrid = [] }               // a grid from before an I toggle never pairs with a later frame (Astra P2)
+         let interpGen = deferReal && !(whip > Self.whipMAD)
+         if deferReal && !interpGen { st.whipHolds += 1; ev.missReason += String(format: " whip=%.1f: no in-between", whip) }
+         // The in-between is shown interpDelta after C's arrival (motion budget; replay ready p99: block 14 ms, vtof 22 ms).
+-        let interpDelta = c.deadlineMs > 0 ? c.deadlineMs / 1000 : (c.motion == .vtof ? 0.022 : 0.015)
++        // Capped at period - 5 ms: the next distinct frame starts a new epoch that drops an in-between not yet on screen
++        // (one 240 Hz refresh + margin), so a larger --deadline-ms would lose every in-between (Astra P1).
++        let wantDelta = c.deadlineMs > 0 ? c.deadlineMs / 1000 : (c.motion == .vtof ? 0.022 : 0.015)
++        let interpDelta = v.period > 0.01 ? min(wantDelta, v.period - 0.005) : wantDelta
+ 
+         // Real wins: new epoch, invalidate older work, show B now (interpolation: after its in-between).
+         var p = pic
+@@ -901,6 +905,7 @@
+         cancelArmedLocked()
+         presenter.invalidate(epoch)      // lead fix: Presenter drops epochs below the value passed
+         motion.invalidate(epoch)         // lead integration: Motion skips slots of older epochs
++        for p in deferred { p.lease.release() }; deferred.removeAll()   // lastReal (shown below) is the newest; never revive older ones (Astra P1)
+         if var r = lastReal {
+             r.lease.retain()
+             r.epoch = epoch
+--- Player/scratch-hdr/Main.swift.bak-astra-2055	2026-11-29 20:55:37
++++ Player/Sources/Main.swift	2026-11-29 20:55:37
+@@ -196,8 +196,9 @@
+     private let url: URL
+     private var writer: AVAssetWriter?, input: AVAssetWriterInput?, adaptor: AVAssetWriterInputPixelBufferAdaptor?
+     private var audioIn: AVAssetWriterInput?
+-    private var t0 = Double.nan, written = 0, dropped = 0, failed = false, closed = false
+-    private var audioWritten = 0, audioDropped = 0
++    private var t0 = Double.nan, written = 0, dropped = 0, failed = false, closing = false, done = false
++    private var audioWritten = 0, audioDropped = 0, lastAudio = Double.nan, lastDiskCheck = -Double.infinity
++    private var waiters: [() -> Void] = []
+ 
+     init?(path: String) {
+         url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+@@ -206,30 +207,56 @@
+ 
+     func append(_ f: Frame) {
+         q.async { [self] in
+-            guard !failed, !closed else { return }
++            guard !failed, !closing else { return }
++            // Disk guard by time (every 2 s, also when appends fail) and before the file is created (Astra P2).
++            if f.pts - lastDiskCheck >= 2 {
++                lastDiskCheck = f.pts
++                if diskLow() {
++                    fputs("record: under 3 GB free on the disk: \(writer == nil ? "not recording" : "closing the file now") (game keeps running)\n", stderr)
++                    if writer == nil { failed = true } else { close {} }
++                    return
++                }
++            }
+             if writer == nil && !start(f) { failed = true; return }
+-            guard let input, let adaptor, input.isReadyForMoreMediaData else { dropped += 1; return }
+             if t0.isNaN { t0 = f.pts }
++            // No sound for 2 s (none at all, or the sound session died): finish the sound track so the writer never
++            // waits on it to interleave and starts refusing video (Astra P1).
++            if let ai = audioIn, f.pts - (lastAudio.isNaN ? t0 : lastAudio) > 2 {
++                ai.markAsFinished(); audioIn = nil
++                fputs("record: no sound for 2 s: video only from here\n", stderr)
++            }
++            guard let input, let adaptor, input.isReadyForMoreMediaData else { dropped += 1; return }
+             let t = CMTime(seconds: f.pts - t0, preferredTimescale: 60000)
+             if adaptor.append(f.image, withPresentationTime: t) { written += 1 } else { dropped += 1 }
+-            if written > 0, written % 600 == 0, let free = try? url.deletingLastPathComponent()
+-                .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+-               free < 3_000_000_000 {
+-                fputs("record: under 3 GB free on the disk: closing the file now (game keeps running)\n", stderr)
+-                close {}
+-            }
+         }
+     }
+ 
++    private func diskLow() -> Bool {
++        let free = try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
++            .volumeAvailableCapacityForImportantUsage
++        return (free ?? .max) < 3_000_000_000
++    }
++
+     /// The card's sound (PCM from the capture session), retimed to the video's zero; sound before the first frame is skipped.
+     func appendAudio(_ a: AudioChunk) {
+         q.async { [self] in
+-            guard !failed, !closed, let audioIn, !t0.isNaN, a.pts >= t0 else { return }
++            guard !failed, !closing, let audioIn, !t0.isNaN, a.pts >= t0 else { return }
++            lastAudio = a.pts
+             guard audioIn.isReadyForMoreMediaData else { audioDropped += 1; return }
+-            var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMTime(seconds: a.pts - t0, preferredTimescale: 48000),
+-                                            decodeTimeStamp: .invalid)
++            // Keep the buffer's own per-sample durations; only move its start to the video's zero (Astra P1).
++            var n: CMItemCount = 0
++            guard CMSampleBufferGetSampleTimingInfoArray(a.sample, entryCount: 0, arrayToFill: nil, entriesNeededOut: &n) == noErr, n > 0
++            else { audioDropped += 1; return }
++            var timing = [CMSampleTimingInfo](repeating: CMSampleTimingInfo(), count: n)
++            guard CMSampleBufferGetSampleTimingInfoArray(a.sample, entryCount: n, arrayToFill: &timing, entriesNeededOut: &n) == noErr
++            else { audioDropped += 1; return }
++            let first = timing[0].presentationTimeStamp, start = CMTime(seconds: a.pts - t0, preferredTimescale: 48000)
++            for i in timing.indices {
++                timing[i].presentationTimeStamp = start + (timing[i].presentationTimeStamp - first)
++                timing[i].decodeTimeStamp = .invalid
++            }
+             var out: CMSampleBuffer?
+-            guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: a.sample, sampleTimingEntryCount: 1,
++            guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: a.sample, sampleTimingEntryCount: n,
+                                                         sampleTimingArray: &timing, sampleBufferOut: &out) == noErr,
+                   let out, audioIn.append(out) else { audioDropped += 1; return }
+             audioWritten += 1
+@@ -271,15 +298,22 @@
+         _ = done.wait(timeout: .now() + 5)
+     }
+ 
+-    /// On q. Closes the file once; later frames and sound are ignored.
++    /// On q. Closes the file once; later frames and sound are ignored. Every caller's `then` runs when the file is
++    /// really closed, so quitting during a disk-guard close still waits for it (Astra P1).
+     private func close(_ then: @escaping () -> Void) {
+-        guard !closed, let writer, let input else { then(); return }
+-        closed = true
++        guard let writer, let input, !done else { then(); return }
++        waiters.append(then)
++        guard !closing else { return }
++        closing = true
+         input.markAsFinished(); audioIn?.markAsFinished()
+         writer.finishWriting { [self] in
+-            fputs("record: closed \(url.path): \(written) frames written, \(dropped) dropped, sound \(audioWritten) chunks "
+-                + "(\(audioDropped) dropped), status \(writer.status.rawValue)\(writer.error.map { " \($0)" } ?? "")\n", stderr)
+-            then()
++            q.async { [self] in
++                done = true
++                fputs("record: closed \(url.path): \(written) frames written, \(dropped) dropped, sound \(audioWritten) chunks "
++                    + "(\(audioDropped) dropped), status \(writer.status.rawValue)\(writer.error.map { " \($0)" } ?? "")\n", stderr)
++                let w = waiters; waiters.removeAll()
++                for f in w { f() }
++            }
+         }
+     }
+ }

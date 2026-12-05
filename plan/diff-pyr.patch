@@ -1,0 +1,167 @@
+--- ../Player/scratch-hdr/Motion.swift.bak-pyr-1201	2026-12-01 15:42:17
++++ ../Player/Sources/Motion.swift	2026-12-01 15:48:57
+@@ -58,6 +58,8 @@
+   uint pick;                        // interpolate: warp with the per-pixel picked vector (pick_vec) instead of the block field
+   float pickLam;                    // pick_vec tie-break toward the advected vector (SDR luma codes per low-res px)
+   uint cubic;                       // interpolate: Catmull-Rom luma samples at warped positions (sample_cr) instead of bilinear
++  uint pyr;                         // block_match: centre the search on 4 x the coarse (1/4 size) field where that motion is large
++  float pyrMin;                     // ...namely where the coarse vector reaches this many low-res px (else search around zero as before)
+ };
+ constexpr sampler lin(coord::normalized, address::clamp_to_edge, filter::linear);
+ 
+@@ -115,14 +117,33 @@
+   dst.write(float4(v, v, v, 1.0), gid);
+ }
+ 
++// ---- coarse level (2026-12-01, live: in-betweens shattered on camera pans faster than the +-SR search, ~96 px per game frame at 4K):
++// 4x4 box mean of a low-res luma slice. block_match runs on two of these (same kernel, lowW/lowH = coarse size, pyr 0) and the
++// low-res block_match then searches around 4 x that coarse vector where it is large: reach +-5 SR low-res px instead of +-SR.
++kernel void down4(texture2d<float, access::read> S [[texture(0)]], texture2d<float, access::write> D [[texture(1)]], uint2 gid [[thread_position_in_grid]]) {
++  if (gid.x >= D.get_width() || gid.y >= D.get_height()) return;
++  uint2 o = gid * 4u, mx = uint2(S.get_width() - 1, S.get_height() - 1);
++  float s = 0;
++  for (uint j = 0; j < 4u; j++) for (uint i = 0; i < 4u; i++) s += S.read(min(o + uint2(i, j), mx)).r;
++  D.write(float4(s / 16.0), gid);
++}
++
+ // ---- 8x8 block match, +-SR, sub-pixel refined, zero-vector preferred. Output d = (dx,dy) with B(p) ~ A(p+d). ---------------------
++// pyr: the window is centred on base = 4 x the coarse vector of this block's 32x32 coarse block when that reaches pyrMin (fast pan);
++// otherwise base = 0 and everything is exactly as before.
+ kernel void block_match(texture2d<float, access::read> A [[texture(0)]], texture2d<float, access::read> B [[texture(1)]], texture2d<float, access::write> out [[texture(2)]],
++                        texture2d<float, access::read> Cf [[texture(3)]],
+                         constant P& p [[buffer(0)]], uint2 tg [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]]) {
+   const int BS = 8, R = SR, N = 2 * R + 1, WS = BS + 2 * R;
+   threadgroup float win[WS * WS]; threadgroup float blk[BS * BS]; threadgroup float cost[256]; threadgroup int idx[256]; threadgroup float sads[8];
+   int bx = int(tg.x) * BS, by = int(tg.y) * BS, lw = int(p.lowW), lh = int(p.lowH);
++  int ox = 0, oy = 0;
++  if (p.pyr == 1u) {
++    float2 cv = Cf.read(min(tg / 4u, uint2(Cf.get_width() - 1, Cf.get_height() - 1))).xy * 4.0;
++    if (max(abs(cv.x), abs(cv.y)) >= p.pyrMin) { ox = int(rint(cv.x)); oy = int(rint(cv.y)); }
++  }
+   for (int k = int(tid); k < WS * WS; k += 256) {
+-    int px = clamp(bx - R + k % WS, 0, lw - 1), py = clamp(by - R + k / WS, 0, lh - 1);
++    int px = clamp(bx - R + ox + k % WS, 0, lw - 1), py = clamp(by - R + oy + k / WS, 0, lh - 1);
+     win[k] = A.read(uint2(px, py)).r * 255.0;
+   }
+   if (tid < 64) { int px = min(bx + int(tid) % BS, lw - 1), py = min(by + int(tid) / BS, lh - 1); blk[tid] = B.read(uint2(px, py)).r * 255.0; }
+@@ -153,13 +174,24 @@
+   if (tid == 0) {
+     float s0 = sads[0], sL = sads[1], sR = sads[2], sU = sads[3], sD = sads[4], sB = sads[5];
+     float2 d = float2(bdx, bdy);
+-    if (s0 <= sB + p.zeroSlack * 64.0) d = float2(0);
++    if (ox == 0 && oy == 0 && s0 <= sB + p.zeroSlack * 64.0) d = float2(0);   // s0 is the window centre: true zero only when base = 0
+     else {
+       if (sL >= 0 && sR >= 0) { float den = sL - 2.0 * sB + sR; if (den > 1e-3) d.x += clamp(0.5 * (sL - sR) / den, -0.5, 0.5); }
+       if (sU >= 0 && sD >= 0) { float den = sU - 2.0 * sB + sD; if (den > 1e-3) d.y += clamp(0.5 * (sU - sD) / den, -0.5, 0.5); }
++      d += float2(ox, oy);
+     }
+     out.write(float4(d, 0, 0), tg);
+   }
++}
++
++// SAD of the 8x8 block against A at offset (dx, dy): from the +-R threadgroup window when inside it, else straight from the texture
++// (block_refine candidates around a coarse-level vector can lie outside the window).
++static float sad_at(threadgroup const float* blk, threadgroup const float* win, texture2d<float, access::read> A,
++                    int dx, int dy, int bx, int by, int lw, int lh, int R, int WS) {
++  float s = 0;
++  if (abs(dx) <= R && abs(dy) <= R) { for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) s += abs(blk[j * 8 + i] - win[(R + dy + j) * WS + (R + dx + i)]); }
++  else { for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) s += abs(blk[j * 8 + i] - A.read(uint2(clamp(bx + dx + i, 0, lw - 1), clamp(by + dy + j, 0, lh - 1))).r * 255.0); }
++  return s;
+ }
+ 
+ // ---- per low-res pixel residual -> confidence (+ whole-frame statistics) ------------------------------------------------------
+@@ -245,9 +277,8 @@
+     int c = int(tid) / 25, o = int(tid) % 25;
+     int2 ctr = c == 0 ? int2(rint(pred)) : (c == 1 ? int2(rint(own)) : int2(0));
+     int dx = ctr.x + o % 5 - 2, dy = ctr.y + o / 5 - 2;
+-    if (abs(dx) <= R && abs(dy) <= R) {
+-      float sad = 0;
+-      for (int j = 0; j < BS; j++) for (int i = 0; i < BS; i++) sad += abs(blk[j * BS + i] - win[(R + dy + j) * WS + (R + dx + i)]);
++    if (float(max(abs(dx), abs(dy))) <= (p.pyr == 1u ? p.clampLow : float(R))) {   // pyr off: +-R exactly as before
++      float sad = sad_at(blk, win, A, dx, dy, bx, by, lw, lh, R, WS);
+       best = sad + lam * (abs(float(dx) - pred.x) + abs(float(dy) - pred.y)); bdx = dx; bdy = dy;
+     }
+   }
+@@ -262,7 +293,7 @@
+     int dx = bdx, dy = bdy;
+     if (tid == 0) { dx = 0; dy = 0; } else if (tid == 1) dx -= 1; else if (tid == 2) dx += 1; else if (tid == 3) dy -= 1; else if (tid == 4) dy += 1;
+     float sad = -1.0;
+-    if (abs(dx) <= R && abs(dy) <= R) { sad = 0; for (int j = 0; j < BS; j++) for (int i = 0; i < BS; i++) sad += abs(blk[j * BS + i] - win[(R + dy + j) * WS + (R + dx + i)]); }
++    if (float(max(abs(dx), abs(dy))) <= (p.pyr == 1u ? p.clampLow : float(R))) sad = sad_at(blk, win, A, dx, dy, bx, by, lw, lh, R, WS);
+     sads[tid] = sad;
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
+@@ -544,6 +575,7 @@
+     var pick: UInt32 = 0
+     var pickLam: Float = 1
+     var cubic: UInt32 = 0
++    var pyr: UInt32 = 0, pyrMin: Float = 1e9
+ }
+ 
+ // MARK: - Source frame wrapper
+@@ -801,6 +833,7 @@
+     private let pixField: MTLTexture                            // interpolate + pick: per low-res pixel (d, match error) at the slot time
+     private var lastSliceA = 0, lastSliceB = 0                  // ring slices of the last analysed pair (pick_vec reads them)
+     private let rawField: MTLTexture
++    private let coarseA: MTLTexture, coarseB: MTLTexture, coarseField: MTLTexture   // coarse level for fast pans (pyr)
+     private let gridW: Int, gridH: Int
+     private let fieldSx: Float, fieldSy: Float
+     private let forecast: [MTLTexture]
+@@ -873,6 +906,8 @@
+         predField = try tex(.rg16Float, gridW, gridH); refField = try tex(.rg16Float, gridW, gridH); penTex = try tex(.r8Unorm, gridW, gridH)
+         baseField = try tex(.rg16Float, gridW, gridH); slotField = try tex(.rg16Float, gridW, gridH)
+         pixField = try tex(.rgba16Float, lw, lh)
++        coarseA = try tex(.r16Unorm, lw / 4, lh / 4); coarseB = try tex(.r16Unorm, lw / 4, lh / 4)
++        coarseField = try tex(.rg16Float, (lw / 4 + 7) / 8, (lh / 4 + 7) / 8)
+         try buildPipelines(srcW: c.format.spec?.w ?? 3840)
+         if let s = c.format.spec { try? makePool(width: s.w, height: s.h) }
+     }
+@@ -945,7 +980,7 @@
+         let lib = try GPU.shared.library(source: motionShaderSource.replacingOccurrences(of: "__SR__", with: "\(r)"))
+         var m: [String: MTLComputePipelineState] = [:]
+         for n in ["down_yuv", "down_bgra", "luma_to_rgha", "block_match", "block_refine", "field_pred", "field_clean", "resid_conf", "age_update", "field_advect", "warp",
+-                  "warp_interpolate", "convert_plain", "forecast_low", "verify_sum", "pick_vec"] {
++                  "warp_interpolate", "convert_plain", "forecast_low", "verify_sum", "pick_vec", "down4"] {
+             guard let f = lib.makeFunction(name: n) else { throw PlayerError.gpu("Motion: shader function \(n) missing") }
+             do { m[n] = try dev.makeComputePipelineState(function: f) } catch { throw PlayerError.gpu("Motion: pipeline \(n): \(error)") }
+         }
+@@ -1023,7 +1058,10 @@
+         var m = MP()
+         m.lowW = UInt32(lw); m.lowH = UInt32(lh)
+         m.fsx = fieldSx; m.fsy = fieldSy
+-        m.clampLow = Float(searchR) + 2; m.satLow = Float(searchR) - 0.5
++        // coarse level: vectors reach +-5 SR (4 x SR coarse + SR fine); saturation = at that limit
++        let reach = Float(Motion.pyrOn && vt == nil ? 5 * searchR : searchR)
++        m.clampLow = reach + 2; m.satLow = reach - 0.5
++        m.pyr = Motion.pyrOn && vt == nil ? 1 : 0; m.pyrMin = 0.75 * Float(searchR)
+         m.ageNeed = curAgeNeed; m.gridW = UInt32(gridW); m.gridH = UInt32(gridH); m.literalDil = Motion.literalDilation ? 1 : 0
+         return m
+     }
+@@ -1057,8 +1095,18 @@
+             guard let e2 = cb.makeComputeCommandEncoder() else { for s in created { ringValid[s] = false }; return nil }
+             e = e2
+         } else {
++            if base.pyr == 1 {   // coarse level: both frames at 1/4 size, block match there (pyr 0), result read by the fine pass
++                let cw = lw / 4, ch = lh / 4
++                e.setTexture(ringView[sliceA], index: 0); e.setTexture(coarseA, index: 1); dispatch(e, "down4", cw, ch)
++                e.setTexture(ringView[sliceB], index: 0); e.setTexture(coarseB, index: 1); dispatch(e, "down4", cw, ch)
++                var cm = base; cm.lowW = UInt32(cw); cm.lowH = UInt32(ch); cm.pyr = 0; setP(e, cm)
++                e.setTexture(coarseA, index: 0); e.setTexture(coarseB, index: 1); e.setTexture(coarseField, index: 2); e.setTexture(predField, index: 3)
++                e.setComputePipelineState(pso["block_match"]!)
++                e.dispatchThreadgroups(MTLSize(width: coarseField.width, height: coarseField.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1))
++            }
+             setP(e, base)
+             e.setTexture(ringView[sliceA], index: 0); e.setTexture(ringView[sliceB], index: 1); e.setTexture(rawField, index: 2)
++            e.setTexture(base.pyr == 1 ? coarseField : predField, index: 3)   // predField: unused when pyr is 0
+             e.setComputePipelineState(pso["block_match"]!)
+             e.dispatchThreadgroups(MTLSize(width: gridW, height: gridH, depth: 1), threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1))
+             // second, regularised pass: predictor = 3x3 vector median of the first pass
+@@ -1103,6 +1151,8 @@
+     static let pickLam = Float(ProcessInfo.processInfo.environment["PS5_PICKP"] ?? "") ?? 1
+     /// Interpolation Catmull-Rom luma sampling at warped positions (sample_cr), on by default. PS5_CUBIC=0 = bilinear as before.
+     static let cubicOn = ProcessInfo.processInfo.environment["PS5_CUBIC"] != "0"
++    /// Coarse-to-fine block search (down4 + block_match on 1/4 size, then around 4x that vector), on by default. PS5_PYR=0 = +-SR only.
++    static let pyrOn = ProcessInfo.processInfo.environment["PS5_PYR"] != "0"
+ 
+     /// Edge-check thresholds in 8-bit luma codes (smoothstep from .0 to .1). PS5_EDGE="a,b" overrides for tuning runs.
+     static let edgeT: (Float, Float) = {

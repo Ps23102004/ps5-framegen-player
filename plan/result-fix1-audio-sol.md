@@ -1,0 +1,5 @@
+Implemented the audio fixes in [AudioOut.swift](/Users/parthsingh/Developer/ps5-framegen/Player/Sources/AudioOut.swift:212). The main output and BlackHole tee now use a one-second capture-age peak hold with slow decay and a delay floor of one output buffer plus 6 ms. The tee exposes `teeUnderruns`, and underrun diagnostics log at most once per second. Status reports estimated unavoidable audio lag.
+
+Playback waits for the first video-delay estimate or one second after the first audio chunk. It ignores changes under 2 ms and confirms grid-sized changes with the next estimate.
+
+`Player/check.sh Sources/AudioOut.swift` and `AudioOut.selftest()` passed. The 20-second synthetic replay failed with the old timing and measured zero underruns after priming on both readers with chunk jitter up to 9 ms. Hardware replay remains for the lead.

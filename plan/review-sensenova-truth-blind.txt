@@ -1,0 +1,8 @@
+**(a) Generated frame:** The **second image** (the one with the blue blob on the car roof).
+
+**(b) Visible artifacts**
+
+| Image | Artifact |
+|---|---|
+| 1 (real) | Normal motion blur on background; no obvious generation artifacts. |
+| 2 (generated) | • **Blue colour blob** on the car roof (unexplained colour shift).<br>• **Ghosting / duplicated pedestrian** – the orange-shirted figure's legs appear as a separate, slightly offset tan shape.<br>• **Warped roof pattern** – the dark stripes on the car roof are irregular and less coherent than in image 1.<br>• Slightly **smudged edges** on the pedestrian and background structures. |

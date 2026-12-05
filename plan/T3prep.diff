@@ -1,0 +1,183 @@
+--- /private/tmp/claude-501/-Users-parthsingh-Developer-ps5-framegen/3f708158-9848-4558-93cf-a5ad4e28de33/scratchpad/present_probe.swift.orig	2026-11-28 09:45:20
++++ research/probes/present_probe.swift	2026-11-28 09:46:46
+@@ -4,7 +4,7 @@
+ // Build: xcrun swiftc -O -swift-version 5 -sdk /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk -target arm64-apple-macos27.0 probes/present_probe.swift -o probes/present_probe
+ // Run:   probes/present_probe --seconds 10 [--link-hz 60] [--present-every 1] [--latency 2] [--drawables 2] [--hud 1] [--auto-parity 1] [--scaler 1] [--drawable WxH] [--warmup 2] [--expect-ms N]
+ //          [--runloop thread|main] [--window small|full] [--video <file> --start <s>] [--mode link|next|vsync] [--min-duration s] [--at-time 0]
+-//          [--source index|counter] [--display-mode keep|native120|native5994] [--slots-csv <path>]
++//          [--source index|counter] [--display-mode keep|list|native120|native5994|hz:<rate>] [--screen <name substring>] [--slots-csv <path>]
+ //          [--present plain|at-slot] [--render-delay-ms D] [--colorspace srgb|p3|none]
+ //   --source index    (default) content frame = floor((target - t0) * 60): the old 60.000 Hz index. Uses --present-every and the parity lock.
+ //   --source counter  gate G1 (PLAN.md 4, 5.2): positions i = 0,1,2.. at c_i = t0 + i*1001/60000 s (t0 = targetPresentationTimestamp of the first callback),
+@@ -25,9 +25,13 @@
+ //   --drain-ms X      (default 0 = off) only --mode vsync: when nextDrawable() blocks longer than X ms, this tick's drawable is returned unpresented (outcome "skipped")
+ //                     so a queued frame drains; at most once per second. Counted as drains= in the housekeeping and G1 RESULT lines.
+ //   --colorspace      srgb (default) | p3 (Display P3) | none (layer.colorspace = nil). Every mode; printed in the config: line.
++//   --screen S        (default: the built-in / main screen as before) use the NSScreen whose localizedName contains S (case-insensitive) for the full-screen window,
++//                     the CADisplayLink (screen.displayLink), the drawable size, the locked-screen guard and --display-mode. No match: FATAL with the list of screens.
+ //   --display-mode    keep (default) leaves the display alone. native120 / native5994 switch the built-in display to its 3456x2234 mode at 120 / 59.94 Hz
+ //                     for this process only (CGCompleteDisplayConfiguration .forAppOnly) and print the mode read back; on failure "DISPLAY MODE NOT APPLIED: <reason>".
+-//                     (list = print the built-in display's 3456x2234 modes and exit; changes nothing.)
++//                     hz:<rate> (e.g. hz:59.94, hz:60, hz:120, hz:144) does the same on the selected screen: a mode with that refresh (+-0.01 Hz) at the screen's
++//                     current pixel size if it has one, else at its largest pixel size.
++//                     (list = print every mode of the selected screen and exit; changes nothing.)
+ //   --slots-csv path  (needs --source counter) one row per display-link callback: slot,target_time,callback_time,outcome,content_id,gpu_start,gpu_end,presented_time
+ //                     outcome = shown | held | skipped (the position's draw failed). Buffered, written at exit.
+ //   --mode next       no display link, free-running nextDrawable() loop; prints "DIAGNOSTIC ONLY: no slot grid"; latency timer starts before nextDrawable() is called. Cannot be combined with --source counter.
+@@ -74,6 +78,7 @@
+ let sourceArg = arg("source", "index")
+ let displayModeArg = arg("display-mode", "keep")
+ let slotsCSV = arg("slots-csv", "")
++let screenArg = arg("screen", "")
+ let counterMode = sourceArg == "counter"
+ let contentH = 1001.0 / 60000.0                       // s between content positions (59.94 Hz)
+ 
+@@ -135,7 +140,8 @@
+ }
+ if CommandLine.arguments.contains("--pacer-selftest") { pacerSelftest() }
+ if sourceArg != "index" && sourceArg != "counter" { die("--source must be index or counter (got \(sourceArg))") }
+-if !["keep", "native120", "native5994", "list"].contains(displayModeArg) { die("--display-mode must be keep, native120 or native5994 (got \(displayModeArg))") }
++let hzTarget: Double? = displayModeArg.hasPrefix("hz:") ? Double(displayModeArg.dropFirst(3)) : nil
++if !["keep", "native120", "native5994", "list"].contains(displayModeArg) && !(hzTarget.map { $0 > 0 } ?? false) { die("--display-mode must be keep, list, native120, native5994 or hz:<rate> (got \(displayModeArg))") }
+ if !["link", "next", "vsync"].contains(modeArg) { die("--mode must be link, next or vsync (got \(modeArg))") }
+ if !["plain", "at-slot"].contains(presentArg) { die("--present must be plain or at-slot (got \(presentArg))") }
+ if !["srgb", "p3", "none"].contains(colorspaceArg) { die("--colorspace must be srgb, p3 or none (got \(colorspaceArg))") }
+@@ -605,40 +611,62 @@
+ final class KeyWindow: NSWindow { override var canBecomeKey: Bool { true } }
+ let app = NSApplication.shared
+ 
+-// ---------- display mode (--display-mode): built-in panel, 3456x2234, app-scoped only (.forAppOnly: reverts when this process exits) ----------
++// ---------- display mode (--display-mode): app-scoped only (.forAppOnly: reverts when this process exits) ----------
+ func builtinDisplayID() -> CGDirectDisplayID? {
+     var ids = [CGDirectDisplayID](repeating: 0, count: 16); var n: UInt32 = 0
+     guard CGGetActiveDisplayList(16, &ids, &n) == .success else { return nil }
+     return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
+ }
++func screenID(_ s: NSScreen) -> CGDirectDisplayID? { (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
++/// The display everything uses: --screen S = the NSScreen whose localizedName contains S (case-insensitive); default = built-in, else main (as before).
++let selID: CGDirectDisplayID = {
++    if screenArg.isEmpty { return builtinDisplayID() ?? CGMainDisplayID() }
++    if let s = NSScreen.screens.first(where: { $0.localizedName.localizedCaseInsensitiveContains(screenArg) }), let id = screenID(s) { return id }
++    die("no screen matching \"\(screenArg)\"; screens: " + NSScreen.screens.map { "\($0.localizedName) (id \(screenID($0).map(String.init) ?? "?"))" }.joined(separator: ", "))
++}()
+ func modeText(_ m: CGDisplayMode) -> String {
+     String(format: "%dx%d pt, %dx%d px, %.3f Hz", m.width, m.height, m.pixelWidth, m.pixelHeight, m.refreshRate)
+ }
+ /// Returns the text for the report. Prints "DISPLAY MODE NOT APPLIED: <reason>" and returns "keep (NOT APPLIED: <reason>) ..." on any failure.
+ func applyDisplayMode(_ which: String) -> String {
+-    let id = builtinDisplayID() ?? CGMainDisplayID()
+-    let cur = CGDisplayCopyDisplayMode(id).map(modeText) ?? "unknown"
++    let id = selID
++    let curMode = CGDisplayCopyDisplayMode(id)
++    let cur = curMode.map(modeText) ?? "unknown"
+     func fail(_ why: String) -> String {
+         print("DISPLAY MODE NOT APPLIED: \(why)")
+         return "NOT APPLIED (\(why)); running in the current mode \(cur)"
+     }
+     if which == "keep" { return "keep: current mode \(cur)" }
+-    guard CGDisplayIsBuiltin(id) != 0 else { return fail("no built-in display is active") }
+     let opts = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+     guard let all = CGDisplayCopyAllDisplayModes(id, opts) as? [CGDisplayMode] else { return fail("CGDisplayCopyAllDisplayModes returned nothing") }
+-    let native = all.filter { $0.pixelWidth == 3456 && $0.pixelHeight == 2234 }
+     if which == "list" {
+         print("current: \(cur)")
+-        for m in native { print("3456x2234 px mode: \(modeText(m)) usableForDesktopGUI=\(m.isUsableForDesktopGUI()) ioFlags=0x\(String(m.ioFlags, radix: 16))") }
+-        print("(\(all.count) modes in total, \(native.count) at 3456x2234 px)")
++        for m in all { print("mode: \(modeText(m)) usableForDesktopGUI=\(m.isUsableForDesktopGUI()) ioFlags=0x\(String(m.ioFlags, radix: 16))") }
++        print("(\(all.count) modes in total)")
+         return "list"
+     }
+-    let want = which == "native120" ? 120.0 : 59.94
+-    let cands = native.filter { abs($0.refreshRate - want) <= 0.01 }
+-    // Prefer the HiDPI mode (1728x1117 pt at 2x) over a 1x mode with the same pixel size.
+-    guard let mode = cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? cands.first else {
+-        return fail("no 3456x2234 px mode at \(want) Hz; the built-in display offers: " + native.map(modeText).joined(separator: "; "))
++    let want: Double, cands: [CGDisplayMode], offers: String
++    if let hz = hzTarget {                     // hz:<rate>: current pixel size if offered at that rate, else the largest pixel size offered at that rate
++        want = hz
++        let atHz = all.filter { abs($0.refreshRate - hz) <= 0.01 }
++        let curW = curMode?.pixelWidth ?? 0, curH = curMode?.pixelHeight ?? 0
++        func area(_ m: CGDisplayMode) -> Int { m.pixelWidth * m.pixelHeight }
++        let pick: CGDisplayMode? = atHz.first { $0.pixelWidth == curW && $0.pixelHeight == curH } ?? atHz.max { area($0) < area($1) }
++        let pw = pick?.pixelWidth ?? 0, ph = pick?.pixelHeight ?? 0
++        cands = atHz.filter { $0.pixelWidth == pw && $0.pixelHeight == ph }
++        let texts: [String] = all.map { String(format: "%dx%d px %.3f Hz", $0.pixelWidth, $0.pixelHeight, $0.refreshRate) }
++        offers = Set(texts).sorted().joined(separator: "; ")
++    } else {
++        guard CGDisplayIsBuiltin(id) != 0 else { return fail("no built-in display is active") }
++        let native = all.filter { $0.pixelWidth == 3456 && $0.pixelHeight == 2234 }
++        want = which == "native120" ? 120.0 : 59.94
++        cands = native.filter { abs($0.refreshRate - want) <= 0.01 }
++        offers = native.map(modeText).joined(separator: "; ")
+     }
++    // Prefer the HiDPI mode (e.g. 1728x1117 pt at 2x) over a 1x mode with the same pixel size; hz: then prefers any desktop-usable mode.
++    guard let mode = cands.first(where: { $0.pixelWidth > $0.width && $0.isUsableForDesktopGUI() }) ?? (hzTarget != nil ? cands.first(where: { $0.isUsableForDesktopGUI() }) : nil) ?? cands.first else {
++        return fail((hzTarget != nil ? "no mode at \(want) Hz; " : "no 3456x2234 px mode at \(want) Hz; ") + "the display offers: " + offers)
++    }
+     var cfg: CGDisplayConfigRef?
+     let b = CGBeginDisplayConfiguration(&cfg)
+     guard b == .success, let cfg else { return fail("CGBeginDisplayConfiguration error \(b.rawValue)") }
+@@ -651,15 +679,15 @@
+     let applied = modeText(now)
+     print("display mode requested: \(modeText(mode))")
+     print("display mode applied (read back): \(applied)")
+-    if now.pixelWidth != 3456 || now.pixelHeight != 2234 || abs(now.refreshRate - want) > 0.01 {
+-        return fail("read-back mode is \(applied), not 3456x2234 at \(want) Hz")
++    if now.pixelWidth != mode.pixelWidth || now.pixelHeight != mode.pixelHeight || abs(now.refreshRate - want) > 0.01 {
++        return fail("read-back mode is \(applied), not \(mode.pixelWidth)x\(mode.pixelHeight) at \(want) Hz")
+     }
+     return "\(which): \(applied) (was \(cur))"
+ }
+ // A locked screen or a sleeping display stops the display link after a few callbacks and makes the mode switch fail (error 1014): refuse to measure.
+ if fullWindow || (displayModeArg != "keep" && displayModeArg != "list") {
+     let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+-    if locked || CGDisplayIsAsleep(builtinDisplayID() ?? CGMainDisplayID()) != 0 { die("screen is locked or the display is asleep: unlock the Mac and run again") }
++    if locked || CGDisplayIsAsleep(selID) != 0 { die("screen is locked or the display is asleep: unlock the Mac and run again") }
+ }
+ // Display sleep is 1 min on this Mac and a run has no user input: hold the display awake for this process only (no system setting is changed).
+ let awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "present_probe run")
+@@ -667,10 +695,13 @@
+ if displayModeArg == "list" { exit(0) }
+ 
+ var chosenScreen = NSScreen.main
+-if displayModeArg != "keep", let id = builtinDisplayID(),
+-   let s = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }) { chosenScreen = s }
++if !screenArg.isEmpty || displayModeArg != "keep", let s = NSScreen.screens.first(where: { screenID($0) == selID }) { chosenScreen = s }   // looked up again: the mode switch can replace the NSScreen
+ guard let screen = chosenScreen else { die("no screen") }
++let screenName = screen.localizedName
++let screenMode = CGDisplayCopyDisplayMode(screenID(screen) ?? selID)
++let screenInfo = String(format: "name=%@ displayID=%u pixels=%dx%d refresh=%.3f Hz", screenName, screenID(screen) ?? selID, screenMode?.pixelWidth ?? 0, screenMode?.pixelHeight ?? 0, screenMode?.refreshRate ?? 0)
+ print("display mode: \(displayModeNote)")
++print("selected screen: \(screenInfo)")
+ print("screen: frame=\(screen.frame) scale=\(screen.backingScaleFactor) maxFPS=\(screen.maximumFramesPerSecond) minRefresh=\(screen.minimumRefreshInterval * 1000) ms maxRefresh=\(screen.maximumRefreshInterval * 1000) ms granularity=\(screen.displayUpdateGranularity * 1000) ms safeTop=\(screen.safeAreaInsets.top) pt")
+ 
+ let layer = CAMetalLayer()
+@@ -696,7 +727,7 @@
+     window.backgroundColor = .black
+ } else {
+     app.setActivationPolicy(.accessory)
+-    window = NSPanel(contentRect: NSRect(x: 40, y: 40, width: 432, height: 279), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
++    window = NSPanel(contentRect: NSRect(x: screen.frame.minX + 40, y: screen.frame.minY + 40, width: 432, height: 279), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+     window.title = "present_probe"
+ }
+ let view = NSView(frame: window.contentLayoutRect)
+@@ -788,6 +819,7 @@
+     }
+     print("---- G1 report (--source counter) ----")
+     print("display mode applied: \(displayModeNote)")
++    print("screen: \(screenInfo)")
+     let S = r.sMedian
+     print(String(format: "link rate: requested %.1f Hz, measured %.3f Hz (1 / S median); step = %d slot(s) per position; S median = %.4f ms (last 120 target differences)", Double(linkHz), S > 0 ? 1 / S : 0, r.stepUsed, S * 1000))
+     print("pmset -g batt (first line): \(shell("pmset -g batt | head -1"))")
+@@ -842,9 +874,9 @@
+     print("slots: shown=\(shown) held=\(held) skipped=\(skipped) (callbacks=\(r.callbacks), rows=\(n)); shown rows with presented_time == 0: \(zeroPresented) (of which handler had not run at exit: \(handlerNotRun))")
+     print("pacer: corrections=\(r.pacer.corrections) collision=\(r.pacer.collision) pushedLate=\(r.pacer.pushedLate) catchUpSkip=\(r.pacer.catchUpSkip); positions reserved=\(reserved) never shown=\(neverShown) (slot already past when due: \(r.missedSlot)) pending at exit=\(pendingAtExit) dropped at reservation=\(r.pacer.collision + r.pacer.catchUpSkip)")
+     print("housekeeping: nominalS=\(r.nominalS) gapCallbacks=\(r.gapCallbacks) reservationQueueFull=\(r.queueFull) positionLogFull=\(r.posOverflow) rowLogFull=\(r.rowOverflow) nilDrawables=\(r.nilDrawables) drains=\(r.drains)")
+-    print(String(format: "G1 RESULT: latency_p99_ms=%@ in_band_pct=%@ max_glitches_per_15s=%d mode=%@ present=%@ render_delay_ms=%g zero_presented=%d trailing_zero=%d drain_ms=%g drains=%d",
++    print(String(format: "G1 RESULT: latency_p99_ms=%@ in_band_pct=%@ max_glitches_per_15s=%d mode=%@ present=%@ render_delay_ms=%g zero_presented=%d trailing_zero=%d drain_ms=%g drains=%d screen=%@",
+                  p99.isNaN ? "n/a" : String(format: "%.2f", p99), inPct.isNaN ? "n/a" : String(format: "%.3f", inPct), worst15,
+-                 vsyncMode ? "vsync" : "link", vsyncMode ? presentArg : "n/a", renderDelayMs, zeroPresented, trailingZero.count, drainMs, r.drains))
++                 vsyncMode ? "vsync" : "link", vsyncMode ? presentArg : "n/a", renderDelayMs, zeroPresented, trailingZero.count, drainMs, r.drains, screenName))
+     if !slotsCSV.isEmpty {
+         var s = "slot,target_time,callback_time,outcome,content_id,gpu_start,gpu_end,presented_time\n"
+         s.reserveCapacity(n * 100)
