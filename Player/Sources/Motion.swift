@@ -799,9 +799,10 @@ final class Motion: @unchecked Sendable {
     /// A/B switch for the field step: false = advect confident vectors to where their content will be (default); true = the literal spec wording
     /// (longest vector over 3x3 cells). On colourA/colourC full-step PSNR the literal version was 0.5 to 1.6 dB worse, see the report.
     nonisolated(unsafe) static var literalDilation = false
-    private static let collapseLeaveConf = 0.35 // ... and prediction resumes only above this
-    private static let collapseMeanConf = 0.25  // mean confidence over changed pixels below this = whole-frame fallback
-    private static let saturateShare = 0.25     // more than this share of moving pixels at the search limit = fallback
+    // Tunable for live tests: PS5_CONF_LEAVE / PS5_CONF_ENTER / PS5_SAT.
+    private static let collapseLeaveConf = Double(ProcessInfo.processInfo.environment["PS5_CONF_LEAVE"] ?? "") ?? 0.35 // ... and prediction resumes only above this
+    private static let collapseMeanConf = Double(ProcessInfo.processInfo.environment["PS5_CONF_ENTER"] ?? "") ?? 0.25  // mean confidence over changed pixels below this = whole-frame fallback
+    private static let saturateShare = Double(ProcessInfo.processInfo.environment["PS5_SAT"] ?? "") ?? 0.25     // more than this share of moving pixels at the search limit = fallback
 
     private let cfg: Config
     private let lw: Int, lh: Int
@@ -1189,7 +1190,7 @@ final class Motion: @unchecked Sendable {
 
     /// Whole-frame fallback decision from the statistics the confidence kernel gathered. nil = use the prediction.
     /// Tuning only: report statistics but never fall back.
-    var disableFallback = false
+    var disableFallback = ProcessInfo.processInfo.environment["PS5_NOFALLBACK"] == "1"
 
     private func fallbackReason(stat: Int) -> String? {
         let p = (statBuf.contents() + stat * 64).assumingMemoryBound(to: UInt32.self)
