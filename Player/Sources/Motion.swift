@@ -800,8 +800,15 @@ final class Motion: @unchecked Sendable {
     /// (longest vector over 3x3 cells). On colourA/colourC full-step PSNR the literal version was 0.5 to 1.6 dB worse, see the report.
     nonisolated(unsafe) static var literalDilation = false
     // Tunable for live tests: PS5_CONF_LEAVE / PS5_CONF_ENTER / PS5_SAT.
-    private static let collapseLeaveConf = Double(ProcessInfo.processInfo.environment["PS5_CONF_LEAVE"] ?? "") ?? 0.35 // ... and prediction resumes only above this
-    private static let collapseMeanConf = Double(ProcessInfo.processInfo.environment["PS5_CONF_ENTER"] ?? "") ?? 0.25  // mean confidence over changed pixels below this = whole-frame fallback
+    // Live tests 2026-12-05/06: 0.15/0.22 kept 99% of generated slots (0.25/0.35 flickered on/off ~40-65 times a minute).
+    private static let collapseLeaveConf = Double(ProcessInfo.processInfo.environment["PS5_CONF_LEAVE"] ?? "") ?? 0.22 // ... and prediction resumes only above this
+    private static let collapseMeanConf = Double(ProcessInfo.processInfo.environment["PS5_CONF_ENTER"] ?? "") ?? 0.15  // mean confidence over changed pixels below this = whole-frame fallback
+    // Time hysteresis so the fallback switches rarely (each switch is a visible 60 -> 30 -> 60 flicker):
+    // enter only after confidence stayed low this long, stay in at least fbHold, leave after it stayed good fbLeave.
+    // A long low-confidence stretch (map, menu, heavy smoke) therefore holds a steady 30 instead of flip-flopping.
+    private static let fbEnter = Double(ProcessInfo.processInfo.environment["PS5_FB_ENTER_S"] ?? "") ?? 0.10
+    private static let fbHold = Double(ProcessInfo.processInfo.environment["PS5_FB_HOLD_S"] ?? "") ?? 1.0
+    private static let fbLeave = Double(ProcessInfo.processInfo.environment["PS5_FB_LEAVE_S"] ?? "") ?? 0.25
     private static let saturateShare = Double(ProcessInfo.processInfo.environment["PS5_SAT"] ?? "") ?? 0.25     // more than this share of moving pixels at the search limit = fallback
 
     private let cfg: Config
@@ -853,6 +860,7 @@ final class Motion: @unchecked Sendable {
     private var _stats: [String: Int] = [:]
     private var _verdict: Bool?
     private var confFallback = false
+    private var lowSince = -1.0, goodSince = -1.0, fbSince = -1.0   // fallback hysteresis clocks (host s, -1 = not running)
     private var _lastMs = 0.0
     private var _gpuMs = 0.0
     private var _minEpoch: UInt64 = 0
@@ -1200,11 +1208,15 @@ final class Motion: @unchecked Sendable {
         if disableFallback { return nil }
         if moving >= total * 0.005 && sat > Motion.saturateShare * moving { return "fallback_saturated" }
         if changed >= total * 0.01 {
-            let mean = confSum / changed
+            let mean = confSum / changed, now = hostNow()
             lock.lock(); defer { lock.unlock() }
-            if mean < Motion.collapseMeanConf { confFallback = true } else if mean > Motion.collapseLeaveConf { confFallback = false }   // hysteresis (M4)
+            if mean < Motion.collapseMeanConf { goodSince = -1; if lowSince < 0 { lowSince = now } }
+            else if mean > Motion.collapseLeaveConf { lowSince = -1; if goodSince < 0 { goodSince = now } }
+            else { lowSince = -1; goodSince = -1 }   // between the thresholds: keep the current state
+            if !confFallback, lowSince >= 0, now - lowSince >= Motion.fbEnter { confFallback = true; fbSince = now }
+            else if confFallback, goodSince >= 0, now - goodSince >= Motion.fbLeave, now - fbSince >= Motion.fbHold { confFallback = false }
             if confFallback { return "fallback_conf" }
-        } else { lock.lock(); confFallback = false; lock.unlock() }
+        } else { lock.lock(); confFallback = false; lowSince = -1; goodSince = -1; lock.unlock() }
         return nil
     }
 
