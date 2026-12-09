@@ -8,3 +8,4 @@ vendor/
 *.mp4
 *.csv
 .DS_Store
+Player/build-good/
